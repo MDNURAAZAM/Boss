@@ -38,7 +38,6 @@ import { useOnline } from "@/hooks/use-online";
 import { useTopicAutosave, type SaveStatus } from "@/hooks/use-topic-autosave";
 import type { JSONContent } from "@/lib/content";
 import type { FlatFolder } from "@/lib/folder-tree";
-import { TimeAgo } from "@/components/time-ago";
 import type { UploadedImage } from "@/lib/upload-client";
 import { cn } from "@/lib/utils";
 
@@ -63,13 +62,6 @@ type Props = {
   dragHandle?: React.HTMLAttributes<HTMLButtonElement> & { ref?: (el: HTMLElement | null) => void };
 };
 
-function collectImageSrcs(doc: JSONContent | undefined, out = new Set<string>()) {
-  if (!doc) return out;
-  if (doc.type === "image" && typeof doc.attrs?.src === "string") out.add(doc.attrs.src);
-  doc.content?.forEach((c) => collectImageSrcs(c, out));
-  return out;
-}
-
 export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, highlight, onRemoved, dragHandle }: Props) {
   const online = useOnline();
   const confirm = useConfirm();
@@ -92,7 +84,6 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
     initialContent: topic.content,
   });
 
-  const updatedAt = save.lastSavedAt?.toISOString() ?? topic.updatedAt;
 
   // "Recently opened" tracking – once per mount when first expanded.
   useEffect(() => {
@@ -149,7 +140,6 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
     [topic.id, deleteNoteImage],
   );
 
-  const inNote = useMemo(() => collectImageSrcs(content), [content]);
   const canEdit = isAdmin && online;
   const editMode = canEdit && editing;
 
@@ -245,7 +235,12 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
       )}
     >
       {/* Header */}
-      <div className="flex items-center gap-1 px-2 py-1.5 sm:px-3">
+      <div
+        className={cn(
+          "flex items-center gap-1 rounded-xl bg-brand/[0.045] px-2 py-1.5 transition-colors hover:bg-brand/[0.08] sm:px-3",
+          open && "rounded-b-none bg-brand/[0.08]",
+        )}
+      >
         {isAdmin && dragHandle && (
           <button
             type="button"
@@ -270,7 +265,7 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
               if (e.key === "Enter") e.currentTarget.blur();
               if (e.key === "Escape") setEditingTitle(false);
             }}
-            className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="h-9 min-w-0 flex-1 rounded-md border bg-background px-2 text-base font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         ) : (
           <button
@@ -284,14 +279,11 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
             aria-controls={`topic-body-${topic.id}`}
             className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-md px-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronRight className={cn("size-4 shrink-0 text-muted-foreground transition-transform duration-200", open && "rotate-90")} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] font-medium">{title}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                Updated <TimeAgo date={updatedAt} />
-                {topic.wordCount > 0 && ` · ${topic.wordCount.toLocaleString()} words`}
-                {inNote.size > 0 && ` · ${inNote.size} image${inNote.size === 1 ? "" : "s"}`}
-              </span>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
+              <ChevronRight className={cn("size-4 transition-transform duration-200", open && "rotate-90")} />
+            </span>
+            <span className="min-w-0 flex-1 truncate py-1 text-base leading-snug font-semibold tracking-tight text-foreground sm:text-[17px]">
+              {title}
             </span>
           </button>
         )}
