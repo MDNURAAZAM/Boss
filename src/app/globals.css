@@ -295,3 +295,17 @@ mark.hl { background: var(--mark); color: inherit; border-radius: 3px; padding: 
 .dark .folder-back { fill: oklch(0.55 0.08 var(--folder-hue, 250)); }
 .dark .folder-sheet { fill: oklch(0.82 0.02 var(--folder-hue, 250)); }
 .dark .folder-front { fill: oklch(0.66 0.075 var(--folder-hue, 250)); }
+
+/* ─── Text colour & highlighter (palettes in src/lib/text-styles.ts) ─── */
+.note-content mark {
+  color: inherit;
+  border-radius: 0.2em;
+  padding: 0.05em 0.15em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+/* Pastel highlights stay light in dark mode, so their text must stay dark. */
+.dark .note-content mark,
+.dark .note-content mark * { color: oklch(0.22 0 0) !important; filter: none; }
+/* Palette text colours are tuned for white; lift them on dark backgrounds. */
+.dark .note-content span[style*="color"] { filter: brightness(1.45) saturate(0.9); }

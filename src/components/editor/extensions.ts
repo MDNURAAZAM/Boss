@@ -3,6 +3,8 @@ import StarterKit from "@tiptap/starter-kit";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
+import { Color, FontFamily, TextStyle } from "@tiptap/extension-text-style";
+import Highlight from "@tiptap/extension-highlight";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import { Plugin } from "@tiptap/pm/state";
 import { common, createLowlight } from "lowlight";
@@ -101,6 +103,10 @@ export function buildExtensions({ editable, placeholder }: { editable: boolean; 
     CodeBlock,
     NoteImage.configure({ inline: false, allowBase64: false, HTMLAttributes: { loading: "lazy", decoding: "async" } }),
     TableKit.configure({ table: { resizable: editable, HTMLAttributes: { class: "note-table" } } }),
+    TextStyle,
+    Color,
+    FontFamily,
+    Highlight.configure({ multicolor: true }),
     CharacterCount,
     ...(editable && placeholder ? [Placeholder.configure({ placeholder })] : []),
   ];

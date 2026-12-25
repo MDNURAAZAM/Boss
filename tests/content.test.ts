@@ -14,6 +14,26 @@ const t = (text: string, marks?: JSONContent["marks"]): JSONContent => ({ type: 
 const IMG = "/api/images/cm0abcdefghijklmnopqrstuv";
 
 describe("sanitizeDoc", () => {
+  it("keeps palette text colours, fonts and highlights; drops anything else", () => {
+    const out = sanitizeDoc(
+      doc(
+        p(
+          t("red serif", [{ type: "textStyle", attrs: { color: "#DC2626", fontFamily: "Lora, serif", fontSize: "99px" } }]),
+          t("slab", [{ type: "textStyle", attrs: { fontFamily: '"Roboto Slab", serif' } }]),
+          t("evil", [{ type: "textStyle", attrs: { color: "red; background:url(x)", fontFamily: "Comic Sans MS" } }]),
+          t("marked", [{ type: "highlight", attrs: { color: "#BBF7D0" } }]),
+          t("odd mark", [{ type: "highlight", attrs: { color: "expression(alert(1))" } }]),
+        ),
+      ),
+    );
+    const marks = out.content![0].content!.map((n) => n.marks);
+    expect(marks[0]).toEqual([{ type: "textStyle", attrs: { color: "#dc2626", fontFamily: "Lora, serif" } }]);
+    expect(marks[1]).toEqual([{ type: "textStyle", attrs: { fontFamily: "'Roboto Slab', serif" } }]);
+    expect(marks[2]).toBeUndefined();
+    expect(marks[3]).toEqual([{ type: "highlight", attrs: { color: "#bbf7d0" } }]);
+    expect(marks[4]).toEqual([{ type: "highlight", attrs: { color: "#fef08a" } }]);
+  });
+
   it("keeps allowed structure intact", () => {
     const input = doc(
       { type: "heading", attrs: { level: 2 }, content: [t("Title")] },

@@ -146,6 +146,31 @@ async function main() {
       await admin.screenshot({ path: path.join(SHOTS, "2-admin-editor.png"), fullPage: true });
     });
 
+    await step("toolbar applies font, text colour and highlight (saved and rendered)", async () => {
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      await admin.getByRole("button", { name: "Bold (Ctrl+B)" }).click(); // turn bold off again
+      await admin.keyboard.press("Enter");
+      await admin.keyboard.type("styled words");
+      for (let i = 0; i < "styled words".length; i++) await admin.keyboard.press("Shift+ArrowLeft");
+      await admin.getByRole("button", { name: "Font", exact: true }).click();
+      await admin.getByRole("option", { name: "Lora (serif)" }).click();
+      await admin.getByRole("button", { name: "Text color" }).click();
+      await admin.getByRole("button", { name: "Text color: Red" }).click();
+      await admin.getByRole("button", { name: "Highlight", exact: true }).click();
+      await admin.getByRole("button", { name: "Highlight: Green" }).click();
+      const styled = editor.locator("mark span", { hasText: "styled words" }).or(editor.locator("span mark", { hasText: "styled words" }));
+      await styled.first().waitFor();
+      await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+      await admin.waitForTimeout(1500);
+      const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id } });
+      const texts = (row.content as { content: { content?: { text?: string; marks?: { type: string; attrs?: Record<string, string> }[] }[] }[] }).content.flatMap((b) => b.content ?? []);
+      const marks = texts.find((t) => t.text === "styled words")?.marks ?? [];
+      assert.deepEqual(marks.find((m) => m.type === "textStyle")?.attrs, { color: "#dc2626", fontFamily: "Lora, serif" }, JSON.stringify(marks));
+      assert.equal(marks.find((m) => m.type === "highlight")?.attrs?.color, "#bbf7d0");
+      const family = await editor.getByText("styled words").evaluate((el) => getComputedStyle(el).fontFamily);
+      assert.match(family, /Lora/);
+    });
+
     await step("uploading an image inserts it into the note and auto-saves", async () => {
       const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#4a8" } }).png().toBuffer();
       await admin.getByLabel("Add images or diagrams").click();
