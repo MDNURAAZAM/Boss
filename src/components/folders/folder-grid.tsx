@@ -3,16 +3,21 @@ import Link from "next/link";
 /** Soft hues (oklch) for folder icons; each folder keeps the same colour (picked from its id). */
 const HUES = [250, 160, 300, 55, 195, 15, 85, 130, 225, 340];
 
-function hueFor(id: string) {
+export function hueFor(id: string) {
   let h = 0;
   for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
   return HUES[h % HUES.length];
 }
 
 /** Two-tone folder drawing (back with tab + front flap), tinted by --folder-hue. */
-export function FolderIcon({ className }: { className?: string }) {
+export function FolderIcon({ className, hueOf }: { className?: string; hueOf?: string }) {
   return (
-    <svg viewBox="0 0 64 52" aria-hidden="true" className={className}>
+    <svg
+      viewBox="0 0 64 52"
+      aria-hidden="true"
+      className={className}
+      style={hueOf ? ({ "--folder-hue": hueFor(hueOf) } as React.CSSProperties) : undefined}
+    >
       <path className="folder-back" d="M4 8a4 4 0 0 1 4-4h15.2a4 4 0 0 1 3 1.4L30 10h26a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" />
       <rect className="folder-sheet" x="9" y="13" width="46" height="20" rx="2" />
       <path className="folder-front" d="M4 20a4 4 0 0 1 4-4h48a4 4 0 0 1 4 4v24a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" />

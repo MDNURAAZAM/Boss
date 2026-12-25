@@ -16,7 +16,7 @@ import {
   type DragMoveEvent,
   type DragStartEvent,
 } from "@dnd-kit/core";
-import { ChevronRight, Folder, FolderOpen, FolderPlus, MoreHorizontal, Move, Pencil, Trash2 } from "lucide-react";
+import { ChevronRight, FolderPlus, MoreHorizontal, Move, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   ContextMenu,
@@ -35,6 +35,7 @@ import {
 import { useFolderActions } from "@/components/folders/folder-actions";
 import { useIsAdmin } from "@/components/viewer-context";
 import { moveFolder } from "@/actions/folders";
+import { FolderIcon } from "@/components/folders/folder-grid";
 import { ancestorIds, buildTree, descendantIds, type TreeNode } from "@/lib/folder-tree";
 import { cn } from "@/lib/utils";
 
@@ -213,7 +214,7 @@ export function FolderTree({ onNavigate }: { onNavigate?: () => void }) {
       <DragOverlay dropAnimation={null}>
         {dragging && (
           <div className="flex items-center gap-2 rounded-md border bg-popover px-3 py-1.5 text-sm shadow-lg">
-            <Folder className="size-4 text-brand" /> {dragging.name}
+            <FolderIcon hueOf={dragging.id} className="h-4 w-[1.2rem] shrink-0" /> {dragging.name}
           </div>
         )}
       </DragOverlay>
@@ -296,11 +297,7 @@ function TreeItem(props: ItemProps) {
         className="flex min-w-0 flex-1 items-center gap-2 py-1 outline-none focus-visible:underline"
         draggable={false}
       >
-        {isOpen && hasChildren ? (
-          <FolderOpen className={cn("size-4 shrink-0", isActive ? "text-brand" : "text-muted-foreground")} />
-        ) : (
-          <Folder className={cn("size-4 shrink-0", isActive ? "text-brand" : "text-muted-foreground")} />
-        )}
+        <FolderIcon hueOf={node.id} className="h-4 w-[1.2rem] shrink-0" />
         <span className="truncate">{node.name}</span>
       </Link>
       {node.topicCount > 0 && (
