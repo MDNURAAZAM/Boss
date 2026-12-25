@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, Folder, Home } from "lucide-react";
+import { ChevronRight, Home } from "lucide-react";
+import { FolderGrid } from "@/components/folders/folder-grid";
 import { db } from "@/lib/db";
 import { getFolderPath } from "@/lib/queries";
 import { countWords, type JSONContent } from "@/lib/content";
@@ -20,7 +21,7 @@ async function loadFolder(id: string) {
       parentId: true,
       children: {
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
-        select: { id: true, name: true, _count: { select: { topics: true, children: true } } },
+        select: { id: true, name: true },
       },
       topics: {
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
@@ -90,30 +91,11 @@ export default async function FolderPage({ params }: PageProps<"/folders/[id]">)
       </header>
 
       {folder.children.length > 0 && (
-        <section className="mb-8">
-          <h2 className="mb-3 text-sm font-medium text-muted-foreground">Subfolders</h2>
-          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {folder.children.map((child) => (
-              <li key={child.id}>
-                <Link
-                  href={`/folders/${child.id}`}
-                  className="group flex items-center gap-3 rounded-xl border bg-card px-3.5 py-3 transition-colors hover:border-brand/40 hover:bg-brand-soft"
-                >
-                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted group-hover:bg-background">
-                    <Folder className="size-4 text-brand" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block truncate text-sm font-medium">{child.name}</span>
-                    <span className="block text-xs text-muted-foreground">
-                      {child._count.topics} {child._count.topics === 1 ? "topic" : "topics"}
-                      {child._count.children > 0 &&
-                        ` · ${child._count.children} folder${child._count.children === 1 ? "" : "s"}`}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        <section aria-labelledby="subfolders-heading" className="mb-8 rounded-3xl border bg-card/60 p-3 sm:p-4">
+          <h2 id="subfolders-heading" className="mb-1 px-2 text-sm font-medium text-muted-foreground">
+            Subfolders
+          </h2>
+          <FolderGrid folders={folder.children} label="Subfolders" />
         </section>
       )}
 

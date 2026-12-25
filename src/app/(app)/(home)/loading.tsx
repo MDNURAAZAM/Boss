@@ -8,14 +8,13 @@ export default function HomeLoading() {
         <Skeleton className="h-4 w-80" />
         <Skeleton className="mt-4 h-14 w-full max-w-2xl rounded-2xl" />
       </div>
-      <div className="mb-10 grid grid-cols-3 gap-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
+      <div className="grid grid-cols-3 gap-x-2 gap-y-4 rounded-3xl border p-5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+        {Array.from({ length: 12 }).map((_, i) => (
+          <div key={i} className="flex flex-col items-center gap-2 pt-3">
+            <Skeleton className="h-14 w-16 rounded-lg sm:h-16 sm:w-20" />
+            <Skeleton className="h-3.5 w-16" />
+          </div>
         ))}
-      </div>
-      <div className="grid gap-8 lg:grid-cols-5">
-        <Skeleton className="h-80 rounded-xl lg:col-span-3" />
-        <Skeleton className="h-80 rounded-xl lg:col-span-2" />
       </div>
     </div>
   );

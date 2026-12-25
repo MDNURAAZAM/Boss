@@ -150,7 +150,7 @@ async function main() {
     await check("admin sees dashboard, folder page and users page", async () => {
       const home = await admin.fetch("/");
       assert.equal(home.status, 200);
-      assert.match(await home.text(), /Knowledge base/);
+      assert.match(await home.text(), /id="folders-heading"/);
       const page = await admin.fetch(`/folders/${folder.id}`);
       assert.equal(page.status, 200);
       assert.match(await page.text(), /E2E topic/);

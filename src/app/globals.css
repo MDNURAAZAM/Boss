@@ -287,3 +287,11 @@ mark.hl { background: var(--mark); color: inherit; border-radius: 3px; padding: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* ─── Folder tiles (soft two-tone folders, hue set per folder) ─── */
+.folder-back { fill: oklch(0.78 0.085 var(--folder-hue, 250)); }
+.folder-sheet { fill: oklch(0.985 0.005 var(--folder-hue, 250)); }
+.folder-front { fill: oklch(0.86 0.07 var(--folder-hue, 250)); }
+.dark .folder-back { fill: oklch(0.55 0.08 var(--folder-hue, 250)); }
+.dark .folder-sheet { fill: oklch(0.82 0.02 var(--folder-hue, 250)); }
+.dark .folder-front { fill: oklch(0.66 0.075 var(--folder-hue, 250)); }

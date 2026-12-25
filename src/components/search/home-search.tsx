@@ -36,7 +36,7 @@ export function HomeSearch() {
               setQuery("");
             }
           }}
-          placeholder="Search folders, topics, notes and code…"
+          placeholder="Search folders, topics and notes…"
           aria-label="Search the knowledge base"
           maxLength={100}
           className="h-14 w-full rounded-2xl border bg-card pr-12 pl-12 text-base shadow-sm outline-none transition-shadow placeholder:text-muted-foreground focus:border-brand/50 focus:ring-4 focus:ring-brand/15 [&::-webkit-search-cancel-button]:hidden"

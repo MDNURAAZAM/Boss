@@ -90,7 +90,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
       <div className="max-h-[60vh] overflow-y-auto p-2">
         {status === "idle" ? (
           <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            Type to search across all folders, topics and code snippets.
+            Type to search across all folders and topics.
           </p>
         ) : (
           <SearchResults query={query} status={status} results={results} activeIndex={active} onSelect={onClose} />
