@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import bcrypt from "bcryptjs";
+import sharp from "sharp";
 import { chromium, type Page } from "playwright";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../../src/generated/prisma/client";
@@ -131,6 +132,20 @@ async function main() {
         "bold text not saved",
       );
       await admin.screenshot({ path: path.join(SHOTS, "2-admin-editor.png"), fullPage: true });
+    });
+
+    await step("uploading an image inserts it into the note and auto-saves", async () => {
+      const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#4a8" } }).png().toBuffer();
+      await admin.getByLabel("Add images").click();
+      await admin.locator('input[type="file"]').setInputFiles({ name: "ui-test.png", mimeType: "image/png", buffer: png });
+      await admin.getByRole("dialog").getByRole("button", { name: /upload/i }).click();
+      await admin.getByRole("dialog").waitFor({ state: "detached" });
+      await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+      await admin.waitForTimeout(1500);
+      const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id }, include: { images: true } });
+      assert.equal(row.images.length, 1, "image row not created");
+      const blocks = (row.content as { content: { type: string; attrs?: { src?: string } }[] }).content;
+      assert.ok(blocks.some((b) => b.type === "image" && b.attrs?.src === `/api/images/${row.images[0].id}`), "image node not saved");
     });
 
     await step("admin can create a topic", async () => {
