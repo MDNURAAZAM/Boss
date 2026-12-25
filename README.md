@@ -105,6 +105,31 @@ E2E_BASE_URL=http://localhost:3100 npm run test:e2e
 3. `npm ci && npm run db:migrate && npm run db:seed && npm run build && npm start`
 4. Install the app: Chrome/Edge show an install button in the address bar. On Android use *Add to Home screen*; on iOS use Safari → Share → *Add to Home Screen*.
 
+### Free deployment: Vercel + Supabase
+
+Both services have free tiers that don't require a credit card.
+
+1. **Supabase** ([supabase.com](https://supabase.com)): create a project and note the database password.
+   - *Connect* → **Transaction pooler** URI (port 6543): this is `DATABASE_URL`. Add `?pgbouncer=true` to the end.
+   - *Connect* → **Session pooler** URI (port 5432): this is `DIRECT_URL`, used only for migrations.
+   - *Storage* → create a **private** bucket named `learning-notes`.
+   - *Project Settings → Storage → S3 Connection*: copy the endpoint (`https://<ref>.supabase.co/storage/v1/s3`) and region, then create an access key pair.
+2. Migrate and seed the production database from your machine:
+   ```bash
+   DATABASE_URL="<pooler url>" DIRECT_URL="<session url>" npx prisma migrate deploy
+   DATABASE_URL="<session url>" ADMIN_EMAIL=... ADMIN_PASSWORD=... npm run db:seed
+   ```
+3. **Vercel**: run `vercel login`, then `vercel link`. Add these environment variables:
+   - `DATABASE_URL`, `AUTH_SECRET`, `AUTH_TRUST_HOST=true`
+   - `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_FORCE_PATH_STYLE=true`
+
+   Then run `vercel --prod`.
+
+Notes on the free tiers:
+- Vercel limits request bodies to 4.5 MB, so the browser shrinks larger photos before uploading. Animated GIFs must be under 4 MB.
+- The in-memory rate limiter runs separately in each serverless instance, which makes it weaker.
+- Supabase pauses free projects after 7 days without activity. Resume the project from its dashboard.
+
 ## Keyboard shortcuts
 
 `Ctrl/⌘ K` or `/` search · `↑ ↓ Enter` navigate results · `Ctrl/⌘ S` save now · `?` show all shortcuts. Drag folders in the sidebar by **pressing and holding** a row. Every move shows an **Undo** button.
