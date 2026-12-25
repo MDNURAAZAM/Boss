@@ -73,7 +73,7 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
     <div
       role="toolbar"
       aria-label="Formatting"
-      className="sticky top-14 z-10 flex flex-wrap items-center gap-0.5 border-b bg-background/95 px-1.5 py-1 backdrop-blur"
+      className="sticky top-[6.75rem] z-10 flex flex-wrap items-center gap-0.5 border-b bg-background/95 px-1.5 py-1 backdrop-blur"
     >
       <Btn label="Heading 1" active={s.h1} disabled={disabled} onClick={() => chain().toggleHeading({ level: 1 }).run()} icon={Heading1} />
       <Btn label="Heading 2" active={s.h2} disabled={disabled} onClick={() => chain().toggleHeading({ level: 2 }).run()} icon={Heading2} />

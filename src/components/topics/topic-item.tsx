@@ -237,8 +237,10 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
       {/* Header */}
       <div
         className={cn(
-          "flex items-center gap-1 rounded-xl bg-brand/[0.045] px-2 py-1.5 transition-colors hover:bg-brand/[0.08] sm:px-3",
-          open && "rounded-b-none bg-brand/[0.08]",
+          // Sticky under the 3.5rem top bar while its (open) topic is on screen; opaque so text scrolls underneath.
+          "sticky top-14 z-20 flex h-13 items-center gap-1 rounded-xl px-2 transition-colors sm:px-3",
+          "bg-[color-mix(in_oklch,var(--brand)_4.5%,var(--card))] hover:bg-[color-mix(in_oklch,var(--brand)_8%,var(--card))]",
+          open && "rounded-b-none bg-[color-mix(in_oklch,var(--brand)_8%,var(--card))]",
         )}
       >
         {isAdmin && dragHandle && (
