@@ -178,6 +178,8 @@ function sanitizeNode(node: unknown, depth: number, ctx: Ctx): JSONContent | nul
           title: str(a.title, 300),
           width: int(a.width, 1, 10_000),
           height: int(a.height, 1, 10_000),
+          // Display width as a % of the note column (null = natural size, capped at 100%).
+          widthPercent: int(a.widthPercent, 10, 100),
         },
       };
     }

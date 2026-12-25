@@ -150,6 +150,47 @@ async function main() {
       assert.ok(blocks.some((b) => b.type === "image" && b.attrs?.src === `/api/images/${row.images[0].id}`), "image node not saved");
     });
 
+    await step("images can be resized (presets and drag) and cropped", async () => {
+      type Img = { type: string; attrs?: { src?: string; widthPercent?: number | null; width?: number; height?: number } };
+      const noteImage = async () => {
+        const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id }, include: { images: true } });
+        return { node: (row.content as { content: Img[] }).content.find((b) => b.type === "image")!, images: row.images };
+      };
+      const saved = async () => {
+        await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+        await admin.waitForTimeout(1500);
+      };
+      const img = admin.locator(".note-content .note-image img");
+      await img.click();
+      await admin.getByRole("button", { name: "50%" }).click();
+      await saved();
+      assert.equal((await noteImage()).node.attrs?.widthPercent, 50);
+
+      // Drag the right handle outwards: width grows.
+      const handle = admin.getByRole("slider", { name: "Resize image from the right" });
+      const box = (await handle.boundingBox())!;
+      await admin.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await admin.mouse.down();
+      await admin.mouse.move(box.x + 80, box.y + box.height / 2, { steps: 8 });
+      await admin.mouse.up();
+      await saved();
+      const afterDrag = (await noteImage()).node.attrs?.widthPercent ?? 0;
+      assert.ok(afterDrag > 50 && afterDrag <= 100, `expected width > 50%, got ${afterDrag}`);
+
+      // Crop: a new image (80% of each side by default) replaces the one in the note.
+      const before = await noteImage();
+      await img.click();
+      await admin.getByRole("button", { name: "Crop" }).click();
+      await admin.getByRole("dialog").getByRole("button", { name: "Apply crop" }).click();
+      await admin.getByText("Image cropped").waitFor();
+      await saved();
+      const after = await noteImage();
+      assert.equal(after.images.length, before.images.length + 1, "cropped image not stored");
+      assert.notEqual(after.node.attrs?.src, before.node.attrs?.src, "note still points at the original");
+      assert.ok((after.node.attrs?.width ?? 99) < 64 && (after.node.attrs?.height ?? 99) < 48, "cropped size not smaller");
+      assert.equal(after.node.attrs?.widthPercent, afterDrag, "display width should survive a crop");
+    });
+
     await step("Done hides the toolbar and makes the note read-only again", async () => {
       await admin.getByRole("button", { name: "Done editing UI Closures" }).click();
       await admin.getByRole("toolbar", { name: "Formatting" }).waitFor({ state: "detached" });

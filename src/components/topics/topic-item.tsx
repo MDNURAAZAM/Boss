@@ -29,6 +29,7 @@ import { useConfirm } from "@/components/confirm-dialog";
 import { FolderPicker } from "@/components/folders/folder-picker";
 import { TopicEditor } from "@/components/editor/topic-editor";
 import { TopicViewer } from "@/components/editor/topic-viewer";
+import { ImageEditContext, type ImageEditContextValue } from "@/components/editor/image-edit-context";
 import { ImageGallery } from "@/components/topics/image-gallery";
 import { ImageUploadDialog } from "@/components/topics/image-upload-dialog";
 import { deleteTopic, getTopicForEdit, moveTopic, recordTopicView } from "@/actions/topics";
@@ -109,6 +110,11 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
       rootRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }, [highlight]);
+
+  const imageEdit = useMemo<ImageEditContextValue>(
+    () => ({ topicId: topic.id, onImageCreated: (img) => setImages((prev) => [...prev, img]) }),
+    [topic.id],
+  );
 
   const inNote = useMemo(() => collectImageSrcs(content), [content]);
   const canEdit = isAdmin && online;
@@ -345,19 +351,21 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
           )}
 
           {isAdmin ? (
-            <TopicEditor
-              key={editorKey}
-              initialContent={content}
-              editable={editMode}
-              showToolbar={editMode}
-              onChange={onContentChange}
-              onReady={onEditorReady}
-              onSaveNow={save.retry}
-              onImageFiles={(files) => {
-                setUploadFiles(files ?? undefined);
-                setUploadOpen(true);
-              }}
-            />
+            <ImageEditContext.Provider value={imageEdit}>
+              <TopicEditor
+                key={editorKey}
+                initialContent={content}
+                editable={editMode}
+                showToolbar={editMode}
+                onChange={onContentChange}
+                onReady={onEditorReady}
+                onSaveNow={save.retry}
+                onImageFiles={(files) => {
+                  setUploadFiles(files ?? undefined);
+                  setUploadOpen(true);
+                }}
+              />
+            </ImageEditContext.Provider>
           ) : (
             <div className="px-4 py-3 sm:px-5">
               <TopicViewer content={content} />

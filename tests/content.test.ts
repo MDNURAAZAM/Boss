@@ -65,7 +65,13 @@ describe("sanitizeDoc", () => {
       doc(img("https://evil.example/x.png"), img("javascript:alert(1)"), img("data:image/svg+xml;base64,AAA"), img("/api/images/../etc"), img(IMG)),
     );
     expect(out.content).toHaveLength(1);
-    expect(out.content![0].attrs).toEqual({ src: IMG, alt: "a", title: null, width: null, height: null });
+    expect(out.content![0].attrs).toEqual({ src: IMG, alt: "a", title: null, width: null, height: null, widthPercent: null });
+  });
+
+  it("keeps a valid image display width and drops out-of-range ones", () => {
+    const img = (widthPercent: unknown) => ({ type: "image", attrs: { src: IMG, widthPercent } });
+    const out = sanitizeDoc(doc(img(50), img(5), img(150), img(33.5), img("75")));
+    expect(out.content!.map((n) => n.attrs?.widthPercent)).toEqual([50, null, null, null, 75]);
   });
 
   it("clamps heading levels and strips marks inside code blocks", () => {

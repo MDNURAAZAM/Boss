@@ -6,6 +6,7 @@ import { TableKit } from "@tiptap/extension-table";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import { common, createLowlight } from "lowlight";
 import { CodeBlockView } from "@/components/editor/code-block-view";
+import { ImageView } from "@/components/editor/image-view";
 
 // `common` covers JS, TS, Python, HTML/XML, CSS, SQL, JSON, Bash and more.
 export const lowlight = createLowlight(common);
@@ -15,6 +16,27 @@ const CodeBlock = CodeBlockLowlight.extend({
     return ReactNodeViewRenderer(CodeBlockView);
   },
 }).configure({ lowlight, defaultLanguage: "plaintext", HTMLAttributes: { spellcheck: "false" } });
+
+/** Image with a display size (widthPercent) and a React view for resize/crop controls. */
+const NoteImage = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      widthPercent: {
+        default: null,
+        parseHTML: (el) => {
+          const n = Number(el.getAttribute("data-width-percent"));
+          return Number.isInteger(n) && n >= 10 && n <= 100 ? n : null;
+        },
+        renderHTML: (attrs) =>
+          attrs.widthPercent ? { "data-width-percent": attrs.widthPercent, style: `width:${attrs.widthPercent}%` } : {},
+      },
+    };
+  },
+  addNodeView() {
+    return ReactNodeViewRenderer(ImageView);
+  },
+});
 
 /** One extension set for both editor and read-only viewer, so rendering is identical. */
 export function buildExtensions({ editable, placeholder }: { editable: boolean; placeholder?: string }): Extensions {
@@ -34,7 +56,7 @@ export function buildExtensions({ editable, placeholder }: { editable: boolean; 
       },
     }),
     CodeBlock,
-    Image.configure({ inline: false, allowBase64: false, HTMLAttributes: { loading: "lazy", decoding: "async" } }),
+    NoteImage.configure({ inline: false, allowBase64: false, HTMLAttributes: { loading: "lazy", decoding: "async" } }),
     TableKit.configure({ table: { resizable: editable, HTMLAttributes: { class: "note-table" } } }),
     CharacterCount,
     ...(editable && placeholder ? [Placeholder.configure({ placeholder })] : []),
