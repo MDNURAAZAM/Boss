@@ -18,7 +18,7 @@ import { uploadImage, type UploadedImage } from "@/lib/upload-client";
 
 /**
  * Crops an image in the browser and uploads the result as a new image of the
- * topic (the original stays in the gallery, so cropping is never destructive).
+ * topic, so undo (Ctrl+Z) brings the original back.
  */
 export function ImageCropDialog({
   open,
@@ -87,7 +87,7 @@ export function ImageCropDialog({
         <DialogHeader>
           <DialogTitle>Crop image</DialogTitle>
           <DialogDescription>
-            Drag the box or its edges to choose the area to keep. The original stays in the gallery.
+            Drag the box or its edges to choose the area to keep. Ctrl+Z restores the original.
           </DialogDescription>
         </DialogHeader>
         <div className="flex max-h-[65vh] justify-center overflow-auto rounded-lg bg-muted/50 p-2">

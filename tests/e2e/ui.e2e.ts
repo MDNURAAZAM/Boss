@@ -191,11 +191,114 @@ async function main() {
       assert.equal(after.node.attrs?.widthPercent, afterDrag, "display width should survive a crop");
     });
 
+    await step("images can be dragged sideways (text wraps) and moved up the note", async () => {
+      type Block = { type: string; attrs?: { align?: string | null } };
+      const blocks = async () =>
+        ((await db.topic.findUniqueOrThrow({ where: { id: topic.id } })).content as { content: Block[] }).content;
+      const saved = async () => {
+        await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+        await admin.waitForTimeout(1500);
+      };
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      const img = admin.locator(".note-content .note-image img");
+      const drag = async (toX: number, toY: number) => {
+        const b = (await img.boundingBox())!;
+        await admin.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await admin.mouse.down();
+        await admin.mouse.move(toX, toY, { steps: 10 });
+        await admin.mouse.up();
+      };
+
+      // Sideways: drop near the right edge of the note -> floats right.
+      const ed = (await editor.boundingBox())!;
+      const ib = (await img.boundingBox())!;
+      await drag(ed.x + ed.width - 30, ib.y + ib.height / 2);
+      await saved();
+      assert.equal((await blocks()).find((b) => b.type === "image")?.attrs?.align, "right");
+      assert.equal(await admin.locator(".note-content .note-image").evaluate((el) => getComputedStyle(el).float), "right");
+
+      // Up: drop above the first paragraph -> the image becomes the first block.
+      const first = (await editor.locator("p").first().boundingBox())!;
+      await drag(ed.x + 40, first.y + 2);
+      await saved();
+      const after = await blocks();
+      assert.equal(after[0].type, "image", `image should be first, got ${after.map((b) => b.type).join(",")}`);
+      assert.equal(after[0].attrs?.align, "left");
+      assert.equal(after.filter((b) => b.type === "image").length, 1, "image duplicated");
+
+      // Toolbar button: back to centre.
+      await img.click();
+      await admin.getByRole("button", { name: "Center", exact: true }).click();
+      await saved();
+      assert.equal((await blocks())[0].attrs?.align ?? null, null);
+    });
+
+    await step("main toolbar aligns the selected image (disabled with no image selected)", async () => {
+      const align = async () =>
+        ((await db.topic.findUniqueOrThrow({ where: { id: topic.id } })).content as { content: { type: string; attrs?: { align?: string | null } }[] }).content.find(
+          (b) => b.type === "image",
+        )?.attrs?.align ?? null;
+      const saved = async () => {
+        await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+        await admin.waitForTimeout(1500);
+      };
+      await admin.getByRole("textbox", { name: "Topic notes" }).locator("h2").first().click();
+      assert.ok(await admin.getByRole("button", { name: /^Image right/ }).isDisabled(), "align should be disabled without an image");
+      await admin.locator(".note-content .note-image img").click();
+      await admin.getByRole("button", { name: "Image right (text wraps on the left)" }).click();
+      await saved();
+      assert.equal(await align(), "right");
+      await admin.getByRole("button", { name: "Image center" }).click();
+      await saved();
+      assert.equal(await align(), null);
+    });
+
+    await step("images can have a caption (saved, shown when reading, searchable)", async () => {
+      await admin.locator(".note-content .note-image img").click();
+      const input = admin.getByRole("textbox", { name: "Image caption" });
+      await input.fill("Fig. 1 – Brachial plexus overview");
+      await input.press("Enter");
+      await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+      await admin.waitForTimeout(1500);
+      const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id } });
+      const node = (row.content as { content: { type: string; attrs?: { caption?: string } }[] }).content.find((b) => b.type === "image");
+      assert.equal(node?.attrs?.caption, "Fig. 1 – Brachial plexus overview");
+      assert.match(row.plainText, /Brachial plexus overview/);
+
+      // Full-screen viewer shows the image with its caption; Esc closes it.
+      await admin.locator(".note-content .note-image img").click();
+      await admin.getByRole("button", { name: "View full screen" }).click();
+      const viewer = admin.getByRole("dialog", { name: "Fig. 1 – Brachial plexus overview" });
+      await viewer.waitFor();
+      await viewer.getByRole("button", { name: "Actual size" }).click();
+      await viewer.getByRole("button", { name: "Fit to screen" }).waitFor();
+      await admin.keyboard.press("Escape");
+      await viewer.waitFor({ state: "detached" });
+    });
+
+    await step("deleting an image removes it from the note and storage; undo does not restore it", async () => {
+      const before = await db.image.count({ where: { topicId: topic.id } });
+      await admin.locator(".note-content .note-image img").click();
+      await admin.getByRole("button", { name: "Delete image" }).click();
+      await admin.getByRole("alertdialog").getByRole("button", { name: "Delete image" }).click();
+      await admin.getByText("Image deleted").waitFor();
+      await admin.locator(".note-content .note-image").waitFor({ state: "detached" });
+      await admin.getByRole("textbox", { name: "Topic notes" }).locator("p").last().click();
+      for (let i = 0; i < 5; i++) await admin.keyboard.press("Control+z");
+      await admin.waitForTimeout(2500);
+      assert.equal(await admin.locator(".note-content .note-image").count(), 0, "undo restored a deleted image");
+      const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id } });
+      assert.ok(!JSON.stringify(row.content).includes('"image"'), "image node still saved");
+      assert.equal(await db.image.count({ where: { topicId: topic.id } }), before - 1, "image row not deleted");
+    });
+
     await step("Done hides the toolbar and makes the note read-only again", async () => {
       await admin.getByRole("button", { name: "Done editing UI Closures" }).click();
       await admin.getByRole("toolbar", { name: "Formatting" }).waitFor({ state: "detached" });
       const editor = admin.getByRole("textbox", { name: "Topic notes" });
       assert.equal(await editor.getAttribute("contenteditable"), "false");
+      const leftovers = admin.locator('[aria-label^="Resize image"], .note-image button');
+      assert.equal(await leftovers.count(), 0, `image controls still shown: ${await leftovers.evaluateAll((els) => els.map((e) => e.outerHTML.slice(0, 160)).join(" | "))}`);
     });
 
     await step("admin can create a topic", async () => {

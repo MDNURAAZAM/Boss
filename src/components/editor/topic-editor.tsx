@@ -83,7 +83,11 @@ export function TopicEditor({
   }, [editor, onReady]);
 
   useEffect(() => {
-    if (editor && editor.isEditable !== editable) editor.setEditable(editable, false);
+    if (!editor) return;
+    if (editor.isEditable !== editable) editor.setEditable(editable, false);
+    // useEditor may already have applied the option; either way, send a no-op
+    // transaction so node views (images) re-render their edit controls.
+    editor.view.dispatch(editor.state.tr.setMeta("addToHistory", false).setMeta("editableChanged", editable));
   }, [editor, editable]);
 
   if (!editor) return <div className="px-5 py-4"><ViewerSkeleton /></div>;

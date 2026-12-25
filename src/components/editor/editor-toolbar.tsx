@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   Bold,
   Heading1,
   Heading2,
@@ -33,6 +37,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { imageAlignAttrs, type ImageAlign } from "@/components/editor/image-view";
 
 export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: () => void }) {
   const s = useEditorState({
@@ -53,6 +58,12 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
       editable: e.isEditable,
+      image: (() => {
+        const sel = e.state.selection;
+        return sel instanceof NodeSelection && sel.node.type.name === "image"
+          ? { align: (sel.node.attrs.align as ImageAlign | null) ?? "center", pct: sel.node.attrs.widthPercent as number | null }
+          : null;
+      })(),
     }),
   });
   const chain = () => editor.chain().focus();
@@ -80,6 +91,22 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       <Btn label="Divider" disabled={disabled} onClick={() => chain().setHorizontalRule().run()} icon={Minus} />
       <TableMenu editor={editor} inTable={s.table} disabled={disabled} />
       <Btn label="Add images or diagrams" disabled={disabled} onClick={onImage} icon={ImagePlus} />
+      {(
+        [
+          ["left", "Image left (text wraps on the right)", AlignLeft],
+          ["center", "Image center", AlignCenter],
+          ["right", "Image right (text wraps on the left)", AlignRight],
+        ] as const
+      ).map(([value, label, icon]) => (
+        <Btn
+          key={value}
+          label={s.image ? label : `${label} – select an image first`}
+          icon={icon}
+          active={s.image?.align === value}
+          disabled={disabled || !s.image}
+          onClick={() => s.image && chain().updateAttributes("image", imageAlignAttrs(value, s.image.pct)).run()}
+        />
+      ))}
       <Sep />
       <Btn label="Undo (Ctrl+Z)" disabled={disabled || !s.canUndo} onClick={() => chain().undo().run()} icon={Undo2} />
       <Btn label="Redo (Ctrl+Shift+Z)" disabled={disabled || !s.canRedo} onClick={() => chain().redo().run()} icon={Redo2} />

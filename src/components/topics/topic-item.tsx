@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
+import { NodeSelection } from "@tiptap/pm/state";
 import {
   AlertTriangle,
   Check,
@@ -30,13 +31,12 @@ import { FolderPicker } from "@/components/folders/folder-picker";
 import { TopicEditor } from "@/components/editor/topic-editor";
 import { TopicViewer } from "@/components/editor/topic-viewer";
 import { ImageEditContext, type ImageEditContextValue } from "@/components/editor/image-edit-context";
-import { ImageGallery } from "@/components/topics/image-gallery";
 import { ImageUploadDialog } from "@/components/topics/image-upload-dialog";
 import { deleteTopic, getTopicForEdit, moveTopic, recordTopicView } from "@/actions/topics";
 import { deleteImage } from "@/actions/images";
 import { useOnline } from "@/hooks/use-online";
 import { useTopicAutosave, type SaveStatus } from "@/hooks/use-topic-autosave";
-import { removeImageFromDoc, type JSONContent } from "@/lib/content";
+import type { JSONContent } from "@/lib/content";
 import type { FlatFolder } from "@/lib/folder-tree";
 import { TimeAgo } from "@/components/time-ago";
 import type { UploadedImage } from "@/lib/upload-client";
@@ -49,7 +49,6 @@ export type TopicData = {
   version: number;
   updatedAt: string;
   wordCount: number;
-  images: UploadedImage[];
 };
 
 type Props = {
@@ -78,7 +77,6 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
   const [editingTitle, setEditingTitle] = useState(false);
   const [editing, setEditing] = useState(false);
   const [content, setContent] = useState<JSONContent>(topic.content);
-  const [images, setImages] = useState<UploadedImage[]>(topic.images);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [uploadFiles, setUploadFiles] = useState<File[] | undefined>();
   const [moveOpen, setMoveOpen] = useState(false);
@@ -95,7 +93,6 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
   });
 
   const updatedAt = save.lastSavedAt?.toISOString() ?? topic.updatedAt;
-  const [editorReady, setEditorReady] = useState(false);
 
   // "Recently opened" tracking – once per mount when first expanded.
   useEffect(() => {
@@ -111,9 +108,45 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
     }
   }, [highlight]);
 
+  const deleteNoteImage = useCallback(
+    async (src: string) => {
+      const id = src.split("/").pop() ?? "";
+      const ok = await confirm({
+        title: "Delete this image?",
+        description: "It will be removed from the note and permanently deleted. This cannot be undone.",
+        confirmLabel: "Delete image",
+        destructive: true,
+      });
+      if (!ok) return;
+      const res = await deleteImage({ id });
+      // NOT_FOUND: already gone on the server (e.g. a broken reference) – still drop it from the note.
+      if (!res.ok && res.code !== "NOT_FOUND") return void toast.error(res.error);
+      // The server removed the node and bumped the version: adopt that first.
+      if (res.ok && res.data.updated) {
+        save.adoptServerState({ version: res.data.updated.version, content: res.data.updated.content });
+      }
+      // Remove it locally outside the undo history, so Ctrl+Z can't bring back a dead image.
+      const editor = editorRef.current;
+      if (editor) {
+        editor.storage.image.deleted.add(src);
+        const positions: { from: number; to: number }[] = [];
+        editor.state.doc.descendants((n, pos) => {
+          if (n.type.name === "image" && n.attrs.src === src) positions.push({ from: pos, to: pos + n.nodeSize });
+        });
+        if (positions.length) {
+          const tr = editor.state.tr;
+          for (const p of positions.reverse()) tr.delete(p.from, p.to);
+          editor.view.dispatch(tr.setMeta("addToHistory", false));
+        }
+      }
+      toast.success("Image deleted");
+    },
+    [confirm, save],
+  );
+
   const imageEdit = useMemo<ImageEditContextValue>(
-    () => ({ topicId: topic.id, onImageCreated: (img) => setImages((prev) => [...prev, img]) }),
-    [topic.id],
+    () => ({ topicId: topic.id, onDelete: deleteNoteImage }),
+    [topic.id, deleteNoteImage],
   );
 
   const inNote = useMemo(() => collectImageSrcs(content), [content]);
@@ -141,22 +174,19 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
 
   const onEditorReady = useCallback((e: Editor | null) => {
     editorRef.current = e;
-    setEditorReady(!!e);
   }, []);
 
   const insertImages = (imgs: UploadedImage[]) => {
     const editor = editorRef.current;
     if (!editor) return;
-    editor
-      .chain()
-      .focus()
-      .insertContent(
-        imgs.map((img) => ({
-          type: "image",
-          attrs: { src: img.url, alt: img.fileName, width: img.width, height: img.height },
-        })),
-      )
-      .run();
+    const nodes = imgs.map((img) => ({
+      type: "image",
+      attrs: { src: img.url, alt: img.fileName, width: img.width, height: img.height },
+    }));
+    // With an image (node) selected, insert after it instead of replacing it.
+    const { selection } = editor.state;
+    if (selection instanceof NodeSelection) editor.chain().focus().insertContentAt(selection.to, nodes).run();
+    else editor.chain().focus().insertContent(nodes).run();
   };
 
   const commitTitle = (value: string) => {
@@ -202,33 +232,6 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
     if (!res.ok) return void toast.error(res.error);
     toast.success("Topic deleted");
     onRemoved(topic.id);
-  };
-
-  const removeImage = async (img: UploadedImage) => {
-    const ok = await confirm({
-      title: "Delete this image?",
-      description: inNote.has(img.url)
-        ? "It will also be removed from the note body. This cannot be undone."
-        : "This cannot be undone.",
-      confirmLabel: "Delete image",
-      destructive: true,
-    });
-    if (!ok) return;
-    const res = await deleteImage({ id: img.id });
-    if (!res.ok) return void toast.error(res.error);
-    setImages((prev) => prev.filter((i) => i.id !== img.id));
-    if (res.data.updated) {
-      // The server removed the image node and bumped the version. Remove it
-      // locally too (keeping any unsaved local edits), adopt the new version,
-      // and re-queue a save only if local content still differs.
-      const local = (editorRef.current?.getJSON() as JSONContent | undefined) ?? content;
-      const { doc } = removeImageFromDoc(local, img.url);
-      save.adoptServerState({ version: res.data.updated.version, content: res.data.updated.content });
-      setContent(doc);
-      editorRef.current?.commands.setContent(doc, { emitUpdate: false });
-      if (JSON.stringify(doc) !== JSON.stringify(res.data.updated.content)) save.queue({ content: doc });
-    }
-    toast.success("Image deleted");
   };
 
   return (
@@ -287,7 +290,7 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
               <span className="block truncate text-xs text-muted-foreground">
                 Updated <TimeAgo date={updatedAt} />
                 {topic.wordCount > 0 && ` · ${topic.wordCount.toLocaleString()} words`}
-                {images.length > 0 && ` · ${images.length} image${images.length === 1 ? "" : "s"}`}
+                {inNote.size > 0 && ` · ${inNote.size} image${inNote.size === 1 ? "" : "s"}`}
               </span>
             </span>
           </button>
@@ -371,19 +374,6 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
               <TopicViewer content={content} />
             </div>
           )}
-
-          <ImageGallery
-            images={images}
-            inNote={inNote}
-            isAdmin={isAdmin}
-            canEdit={canEdit}
-            onAdd={() => {
-              setUploadFiles(undefined);
-              setUploadOpen(true);
-            }}
-            onInsert={editMode ? (img) => insertImages([img]) : undefined}
-            onDelete={removeImage}
-          />
         </div>
       )}
 
@@ -394,11 +384,7 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
             onOpenChange={setUploadOpen}
             topicId={topic.id}
             initialFiles={uploadFiles}
-            insertIntoNote={editorReady && editMode}
-            onUploaded={(imgs, insert) => {
-              setImages((prev) => [...prev, ...imgs]);
-              if (insert) insertImages(imgs);
-            }}
+            onUploaded={insertImages}
           />
           <MoveTopicDialog
             open={moveOpen}

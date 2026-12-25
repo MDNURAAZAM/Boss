@@ -65,13 +65,27 @@ describe("sanitizeDoc", () => {
       doc(img("https://evil.example/x.png"), img("javascript:alert(1)"), img("data:image/svg+xml;base64,AAA"), img("/api/images/../etc"), img(IMG)),
     );
     expect(out.content).toHaveLength(1);
-    expect(out.content![0].attrs).toEqual({ src: IMG, alt: "a", title: null, width: null, height: null, widthPercent: null });
+    expect(out.content![0].attrs).toEqual({ src: IMG, alt: "a", title: null, width: null, height: null, widthPercent: null, align: null, caption: null });
   });
 
   it("keeps a valid image display width and drops out-of-range ones", () => {
     const img = (widthPercent: unknown) => ({ type: "image", attrs: { src: IMG, widthPercent } });
     const out = sanitizeDoc(doc(img(50), img(5), img(150), img(33.5), img("75")));
     expect(out.content!.map((n) => n.attrs?.widthPercent)).toEqual([50, null, null, null, 75]);
+  });
+
+  it("keeps a trimmed, length-limited caption and indexes it for search", () => {
+    const out = sanitizeDoc(doc({ type: "image", attrs: { src: IMG, caption: "  Brachial plexus <b>roots</b>  " } }, { type: "image", attrs: { src: IMG, caption: "x".repeat(400) } }, { type: "image", attrs: { src: IMG, caption: "   " } }));
+    expect(out.content![0].attrs?.caption).toBe("Brachial plexus <b>roots</b>"); // plain text; React escapes it
+    expect((out.content![1].attrs?.caption as string).length).toBe(300);
+    expect(out.content![2].attrs?.caption).toBeNull();
+    expect(docToPlainText(out)).toContain("Brachial plexus");
+  });
+
+  it("keeps left/right image alignment and drops anything else", () => {
+    const img = (align: unknown) => ({ type: "image", attrs: { src: IMG, align } });
+    const out = sanitizeDoc(doc(img("left"), img("right"), img("center"), img("float:left;position:fixed"), img(1)));
+    expect(out.content!.map((n) => n.attrs?.align)).toEqual(["left", "right", null, null, null]);
   });
 
   it("clamps heading levels and strips marks inside code blocks", () => {

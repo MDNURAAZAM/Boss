@@ -25,25 +25,22 @@ type Item = { key: string; file: File; preview: string; state: "ready" | "upload
 
 /**
  * Preview-before-upload dialog. Images are only uploaded after the admin
- * confirms. `insertIntoNote` controls the default of the "insert" checkbox.
+ * confirms; uploaded images are inserted into the note at the cursor.
  */
 export function ImageUploadDialog({
   open,
   onOpenChange,
   topicId,
   initialFiles,
-  insertIntoNote,
   onUploaded,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   topicId: string;
   initialFiles?: File[];
-  insertIntoNote: boolean;
-  onUploaded: (images: UploadedImage[], insert: boolean) => void;
+  onUploaded: (images: UploadedImage[]) => void;
 }) {
   const [items, setItems] = useState<Item[]>([]);
-  const [insert, setInsert] = useState(insertIntoNote);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -62,7 +59,6 @@ export function ImageUploadDialog({
 
   useEffect(() => {
     if (open) {
-      setInsert(insertIntoNote);
       if (initialFiles?.length) addFiles(initialFiles);
     } else {
       setItems((prev) => {
@@ -91,7 +87,7 @@ export function ImageUploadDialog({
     }
     setBusy(false);
     if (uploaded.length) {
-      onUploaded(uploaded, insert);
+      onUploaded(uploaded);
       toast.success(`${uploaded.length} image${uploaded.length === 1 ? "" : "s"} uploaded`);
     }
     if (uploaded.length === ready.length) onOpenChange(false);
@@ -176,11 +172,6 @@ export function ImageUploadDialog({
             {items.filter((i) => i.state === "error").map((i) => i.error).join(" · ")}
           </p>
         )}
-
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={insert} onChange={(e) => setInsert(e.target.checked)} className="size-4 accent-[var(--brand)]" />
-          Insert into the note at the cursor
-        </label>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>

@@ -31,10 +31,6 @@ async function loadFolder(id: string) {
           version: true,
           updatedAt: true,
           plainText: true,
-          images: {
-            orderBy: { createdAt: "asc" },
-            select: { id: true, fileName: true, width: true, height: true, fileSize: true, createdAt: true },
-          },
         },
       },
     },
@@ -60,7 +56,6 @@ export default async function FolderPage({ params }: PageProps<"/folders/[id]">)
     version: t.version,
     updatedAt: t.updatedAt.toISOString(),
     wordCount: countWords(t.plainText),
-    images: t.images.map((img) => ({ ...img, url: `/api/images/${img.id}`, createdAt: img.createdAt.toISOString() })),
   }));
 
   return (

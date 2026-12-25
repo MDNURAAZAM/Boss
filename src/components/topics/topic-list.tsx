@@ -131,7 +131,7 @@ export function TopicList({ folderId, initialTopics }: { folderId: string; initi
         const t = res.data;
         setTopics((prev) => [
           ...prev,
-          { id: t.id, title: t.title, content: t.content as TopicData["content"], version: t.version, updatedAt: t.updatedAt, wordCount: 0, images: [] },
+          { id: t.id, title: t.title, content: t.content as TopicData["content"], version: t.version, updatedAt: t.updatedAt, wordCount: 0 },
         ]);
         setExpanded((prev) => new Set([...prev, t.id]));
         setCreating(false);

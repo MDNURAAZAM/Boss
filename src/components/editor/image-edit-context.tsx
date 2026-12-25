@@ -1,12 +1,12 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import type { UploadedImage } from "@/lib/upload-client";
 
 /** Lets image node views (rendered inside the editor) upload crops for the current topic. */
 export type ImageEditContextValue = {
   topicId: string;
-  onImageCreated: (img: UploadedImage) => void;
+  /** Permanently deletes the image (after confirming) and removes it from the note. */
+  onDelete: (src: string) => void;
 };
 
 export const ImageEditContext = createContext<ImageEditContextValue | null>(null);

@@ -4,6 +4,7 @@ import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
+import { Plugin } from "@tiptap/pm/state";
 import { common, createLowlight } from "lowlight";
 import { CodeBlockView } from "@/components/editor/code-block-view";
 import { ImageView } from "@/components/editor/image-view";
@@ -28,15 +29,57 @@ const NoteImage = Image.extend({
           const n = Number(el.getAttribute("data-width-percent"));
           return Number.isInteger(n) && n >= 10 && n <= 100 ? n : null;
         },
-        renderHTML: (attrs) =>
-          attrs.widthPercent ? { "data-width-percent": attrs.widthPercent, style: `width:${attrs.widthPercent}%` } : {},
+        renderHTML: (attrs) => (attrs.widthPercent ? { "data-width-percent": attrs.widthPercent } : {}),
+      },
+      // left / right float with text wrapping beside the image; null = centred.
+      align: {
+        default: null,
+        parseHTML: (el) => {
+          const a = el.getAttribute("data-align");
+          return a === "left" || a === "right" ? a : null;
+        },
+        renderHTML: (attrs) => (attrs.align ? { "data-align": attrs.align } : {}),
+      },
+      caption: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-caption"),
+        renderHTML: (attrs) => (attrs.caption ? { "data-caption": attrs.caption } : {}),
       },
     };
   },
   addNodeView() {
     return ReactNodeViewRenderer(ImageView);
   },
+  addStorage() {
+    return { deleted: new Set<string>() };
+  },
+  // Images deleted from storage must never come back (e.g. via undo of an
+  // earlier step): any that reappear are removed straight away.
+  addProseMirrorPlugins() {
+    const deleted = () => this.storage.deleted;
+    return [
+      new Plugin({
+        appendTransaction: (trs, _old, state) => {
+          if (!deleted().size || !trs.some((t) => t.docChanged)) return null;
+          const ranges: { from: number; to: number }[] = [];
+          state.doc.descendants((n, pos) => {
+            if (n.type.name === this.name && deleted().has(n.attrs.src)) ranges.push({ from: pos, to: pos + n.nodeSize });
+          });
+          if (!ranges.length) return null;
+          const tr = state.tr;
+          for (const r of ranges.reverse()) tr.delete(r.from, r.to);
+          return tr.setMeta("addToHistory", false);
+        },
+      }),
+    ];
+  },
 });
+
+declare module "@tiptap/core" {
+  interface Storage {
+    image: { deleted: Set<string> };
+  }
+}
 
 /** One extension set for both editor and read-only viewer, so rendering is identical. */
 export function buildExtensions({ editable, placeholder }: { editable: boolean; placeholder?: string }): Extensions {

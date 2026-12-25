@@ -180,6 +180,8 @@ function sanitizeNode(node: unknown, depth: number, ctx: Ctx): JSONContent | nul
           height: int(a.height, 1, 10_000),
           // Display width as a % of the note column (null = natural size, capped at 100%).
           widthPercent: int(a.widthPercent, 10, 100),
+          align: a.align === "left" || a.align === "right" ? a.align : null,
+          caption: str(a.caption, 300)?.trim() || null,
         },
       };
     }
@@ -218,7 +220,7 @@ export function sanitizeDoc(input: unknown): JSONContent {
 }
 
 const BLOCK_TYPES = new Set([
-  "paragraph", "heading", "blockquote", "codeBlock", "listItem", "tableRow", "horizontalRule",
+  "paragraph", "heading", "blockquote", "codeBlock", "listItem", "tableRow", "horizontalRule", "image",
 ]);
 
 /** Plain-text projection used for search indexing, snippets and word counts. */
@@ -227,6 +229,7 @@ export function docToPlainText(doc: JSONContent | null | undefined): string {
   const walk = (node: JSONContent) => {
     if (node.type === "text" && node.text) parts.push(node.text);
     else if (node.type === "hardBreak") parts.push("\n");
+    else if (node.type === "image" && typeof node.attrs?.caption === "string") parts.push(node.attrs.caption);
     else if (node.type === "tableCell" || node.type === "tableHeader") parts.push(" ");
     node.content?.forEach(walk);
     if (node.type && BLOCK_TYPES.has(node.type)) parts.push("\n");
