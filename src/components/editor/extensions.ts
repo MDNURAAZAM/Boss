@@ -3,8 +3,9 @@ import StarterKit from "@tiptap/starter-kit";
 import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
 import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
-import { Color, FontFamily, TextStyle } from "@tiptap/extension-text-style";
+import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
+import { hexColor, textOn } from "@/lib/text-styles";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import { Plugin } from "@tiptap/pm/state";
 import { common, createLowlight } from "lowlight";
@@ -19,6 +20,23 @@ const CodeBlock = CodeBlockLowlight.extend({
     return ReactNodeViewRenderer(CodeBlockView);
   },
 }).configure({ lowlight, defaultLanguage: "plaintext", HTMLAttributes: { spellcheck: "false" } });
+
+/** Multicolour highlight that also sets a readable text colour (dark on light marks, white on dark ones). */
+const NoteHighlight = Highlight.extend({
+  addAttributes() {
+    return {
+      color: {
+        default: null,
+        parseHTML: (el) => el.getAttribute("data-color") || el.style.backgroundColor || null,
+        renderHTML: (attrs) => {
+          const bg = hexColor(attrs.color);
+          if (!bg) return {};
+          return { "data-color": bg, style: `background-color: ${bg}; color: ${textOn(bg)}` };
+        },
+      },
+    };
+  },
+});
 
 /** Image with a display size (widthPercent) and a React view for resize/crop controls. */
 const NoteImage = Image.extend({
@@ -106,7 +124,8 @@ export function buildExtensions({ editable, placeholder }: { editable: boolean; 
     TextStyle,
     Color,
     FontFamily,
-    Highlight.configure({ multicolor: true }),
+    FontSize,
+    NoteHighlight.configure({ multicolor: true }),
     CharacterCount,
     ...(editable && placeholder ? [Placeholder.configure({ placeholder })] : []),
   ];

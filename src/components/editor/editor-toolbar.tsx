@@ -38,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { imageAlignAttrs, type ImageAlign } from "@/components/editor/image-view";
-import { FontMenu, HighlightMenu, TextColorMenu } from "@/components/editor/text-style-menus";
+import { ColorSplitButton, FontMenu, FontSizeControl } from "@/components/editor/text-style-menus";
 
 export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: () => void }) {
   const s = useEditorState({
@@ -87,8 +87,9 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       <LinkButton editor={editor} active={s.link} disabled={disabled} />
       <Sep />
       <FontMenu editor={editor} disabled={disabled} />
-      <TextColorMenu editor={editor} disabled={disabled} />
-      <HighlightMenu editor={editor} disabled={disabled} />
+      <FontSizeControl editor={editor} disabled={disabled} />
+      <ColorSplitButton editor={editor} disabled={disabled} kind="text" />
+      <ColorSplitButton editor={editor} disabled={disabled} kind="highlight" />
       <Sep />
       <Btn label="Bullet list" active={s.bullet} disabled={disabled} onClick={() => chain().toggleBulletList().run()} icon={List} />
       <Btn label="Numbered list" active={s.ordered} disabled={disabled} onClick={() => chain().toggleOrderedList().run()} icon={ListOrdered} />

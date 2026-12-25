@@ -304,8 +304,7 @@ mark.hl { background: var(--mark); color: inherit; border-radius: 3px; padding: 
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
-/* Pastel highlights stay light in dark mode, so their text must stay dark. */
-.dark .note-content mark,
-.dark .note-content mark * { color: oklch(0.22 0 0) !important; filter: none; }
-/* Palette text colours are tuned for white; lift them on dark backgrounds. */
+/* A highlight sets its own readable text colour (see NoteHighlight); text colours inside it are kept as chosen. */
+/* Text colours are picked on white; lift them on dark backgrounds (not inside highlights, which keep their own background). */
 .dark .note-content span[style*="color"] { filter: brightness(1.45) saturate(0.9); }
+.dark .note-content mark span[style*="color"] { filter: none; }

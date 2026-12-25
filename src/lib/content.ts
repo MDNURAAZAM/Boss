@@ -7,7 +7,7 @@
  * raw HTML or foreign image hosts. This module is pure (no server deps) so it
  * is unit-tested and can also be used in the browser (word counts).
  */
-import { HIGHLIGHT_COLORS, fontValue, isHighlightColor, isTextColor } from "./text-styles";
+import { DEFAULT_HIGHLIGHT, fontSizeValue, fontValue, hexColor } from "./text-styles";
 
 export type JSONContent = {
   type?: string;
@@ -96,20 +96,22 @@ function sanitizeMarks(marks: unknown): MarkOut[] | undefined {
         seen.add(type);
         break;
       case "textStyle": {
-        // Font colour / font family from the fixed palettes only.
+        // Colour (#rrggbb only), font family (fixed list) and size (whole px, 8–72).
         const a = (m as MarkOut).attrs ?? {};
         const attrs: Record<string, string> = {};
-        if (isTextColor(a.color)) attrs.color = String(a.color).trim().toLowerCase();
+        const color = hexColor(a.color);
+        if (color) attrs.color = color;
         const font = fontValue(a.fontFamily);
         if (font) attrs.fontFamily = font;
+        const size = fontSizeValue(a.fontSize);
+        if (size) attrs.fontSize = size;
         if (!Object.keys(attrs).length) break;
         out.push({ type, attrs });
         seen.add(type);
         break;
       }
       case "highlight": {
-        const color = (m as MarkOut).attrs?.color;
-        out.push({ type, attrs: { color: isHighlightColor(color) ? String(color).trim().toLowerCase() : HIGHLIGHT_COLORS[0].value } });
+        out.push({ type, attrs: { color: hexColor((m as MarkOut).attrs?.color) ?? DEFAULT_HIGHLIGHT } });
         seen.add(type);
         break;
       }

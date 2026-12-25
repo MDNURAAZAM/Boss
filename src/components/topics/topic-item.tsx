@@ -15,6 +15,7 @@ import {
   Pencil,
   RefreshCw,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -74,6 +75,8 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
   const [moveOpen, setMoveOpen] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const editorRef = useRef<Editor | null>(null);
+  // The note as it was when "Edit" was clicked, so Cancel can put it back in one step.
+  const snapshotRef = useRef<JSONContent | null>(null);
   const viewed = useRef(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -145,13 +148,37 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
 
   const startEditing = () => {
     if (!open) onToggle();
+    snapshotRef.current = (editorRef.current?.getJSON() as JSONContent | undefined) ?? content;
     setEditing(true);
     // Focus once the editor has switched to editable.
     requestAnimationFrame(() => editorRef.current?.commands.focus("end"));
   };
   const stopEditing = () => {
     setEditing(false);
+    snapshotRef.current = null;
     save.retry(); // flush pending changes now instead of waiting for the debounce
+  };
+
+  /** Cancel: undo every change made since "Edit" was clicked (saved straight away). */
+  const cancelEditing = async () => {
+    const editor = editorRef.current;
+    const snapshot = snapshotRef.current;
+    if (!editor || !snapshot || JSON.stringify(editor.getJSON()) === JSON.stringify(snapshot)) {
+      setEditing(false);
+      snapshotRef.current = null;
+      return;
+    }
+    const ok = await confirm({
+      title: "Discard your changes?",
+      description:
+        "The note goes back to how it was when you clicked Edit. Images you deleted while editing cannot be restored.",
+      confirmLabel: "Discard changes",
+      destructive: true,
+    });
+    if (!ok) return;
+    editor.commands.setContent(snapshot, { emitUpdate: true });
+    stopEditing();
+    toast.success("Changes discarded");
   };
 
   const onContentChange = useCallback(
@@ -292,9 +319,14 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
         {isAdmin && <SaveIndicator status={save.status} error={save.error} onRetry={save.retry} />}
         {isAdmin &&
           (editMode ? (
-            <Button size="xs" variant="secondary" onClick={stopEditing} aria-label={`Done editing ${title}`}>
-              <Check /> Done
-            </Button>
+            <span className="flex items-center gap-1">
+              <Button size="xs" variant="ghost" onClick={() => void cancelEditing()} aria-label={`Cancel editing ${title}`} title="Undo all changes since you clicked Edit">
+                <X /> Cancel
+              </Button>
+              <Button size="xs" onClick={stopEditing} aria-label={`Save ${title}`}>
+                <Check /> Save
+              </Button>
+            </span>
           ) : (
             <Button variant="ghost" size="icon-sm" onClick={startEditing} disabled={!online} aria-label={`Edit ${title}`} title="Edit">
               <Pencil />

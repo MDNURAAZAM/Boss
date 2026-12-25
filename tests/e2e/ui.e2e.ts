@@ -146,7 +146,7 @@ async function main() {
       await admin.screenshot({ path: path.join(SHOTS, "2-admin-editor.png"), fullPage: true });
     });
 
-    await step("toolbar applies font, text colour and highlight (saved and rendered)", async () => {
+    await step("toolbar applies font, size, colour and highlight (saved and rendered)", async () => {
       const editor = admin.getByRole("textbox", { name: "Topic notes" });
       await admin.getByRole("button", { name: "Bold (Ctrl+B)" }).click(); // turn bold off again
       await admin.keyboard.press("Enter");
@@ -154,10 +154,12 @@ async function main() {
       for (let i = 0; i < "styled words".length; i++) await admin.keyboard.press("Shift+ArrowLeft");
       await admin.getByRole("button", { name: "Font", exact: true }).click();
       await admin.getByRole("option", { name: "Lora (serif)" }).click();
-      await admin.getByRole("button", { name: "Text color" }).click();
-      await admin.getByRole("button", { name: "Text color: Red" }).click();
-      await admin.getByRole("button", { name: "Highlight", exact: true }).click();
-      await admin.getByRole("button", { name: "Highlight: Green" }).click();
+      await admin.getByRole("button", { name: "Font size", exact: true }).click();
+      await admin.getByRole("option", { name: "24", exact: true }).click();
+      await admin.getByRole("button", { name: "Font color menu" }).click();
+      await admin.getByRole("button", { name: "Font color: Red", exact: true }).click();
+      await admin.getByRole("button", { name: "Highlight menu" }).click();
+      await admin.getByRole("button", { name: "Highlight: Green", exact: true }).click();
       const styled = editor.locator("mark span", { hasText: "styled words" }).or(editor.locator("span mark", { hasText: "styled words" }));
       await styled.first().waitFor();
       await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
@@ -165,7 +167,7 @@ async function main() {
       const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id } });
       const texts = (row.content as { content: { content?: { text?: string; marks?: { type: string; attrs?: Record<string, string> }[] }[] }[] }).content.flatMap((b) => b.content ?? []);
       const marks = texts.find((t) => t.text === "styled words")?.marks ?? [];
-      assert.deepEqual(marks.find((m) => m.type === "textStyle")?.attrs, { color: "#dc2626", fontFamily: "Lora, serif" }, JSON.stringify(marks));
+      assert.deepEqual(marks.find((m) => m.type === "textStyle")?.attrs, { color: "#dc2626", fontFamily: "Lora, serif", fontSize: "24px" }, JSON.stringify(marks));
       assert.equal(marks.find((m) => m.type === "highlight")?.attrs?.color, "#bbf7d0");
       const family = await editor.getByText("styled words").evaluate((el) => getComputedStyle(el).fontFamily);
       assert.match(family, /Lora/);
@@ -327,13 +329,35 @@ async function main() {
       assert.equal(await db.image.count({ where: { topicId: topic.id } }), before - 1, "image row not deleted");
     });
 
-    await step("Done hides the toolbar and makes the note read-only again", async () => {
-      await admin.getByRole("button", { name: "Done editing UI Closures" }).click();
+    await step("Save hides the toolbar and makes the note read-only again", async () => {
+      await admin.getByRole("button", { name: "Save UI Closures" }).click();
       await admin.getByRole("toolbar", { name: "Formatting" }).waitFor({ state: "detached" });
       const editor = admin.getByRole("textbox", { name: "Topic notes" });
       assert.equal(await editor.getAttribute("contenteditable"), "false");
       const leftovers = admin.locator('[aria-label^="Resize image"], .note-image button');
       assert.equal(await leftovers.count(), 0, `image controls still shown: ${await leftovers.evaluateAll((els) => els.map((e) => e.outerHTML.slice(0, 160)).join(" | "))}`);
+    });
+
+    await step("Cancel reverts every change made since Edit was clicked", async () => {
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      const before = JSON.stringify((await db.topic.findUniqueOrThrow({ where: { id: topic.id } })).content);
+      await admin.getByRole("button", { name: "Edit UI Closures" }).click();
+      await admin.getByRole("toolbar", { name: "Formatting" }).waitFor();
+      await editor.locator("h2").first().click();
+      await admin.keyboard.press("End");
+      await admin.keyboard.press("Enter");
+      await admin.keyboard.type("temporary sentence one");
+      await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 }); // autosaved…
+      await admin.keyboard.press("Enter");
+      await admin.keyboard.type("temporary sentence two");
+      await admin.getByRole("button", { name: "Cancel editing UI Closures" }).click();
+      await admin.getByRole("alertdialog").getByRole("button", { name: "Discard changes" }).click();
+      await admin.getByRole("toolbar", { name: "Formatting" }).waitFor({ state: "detached" });
+      assert.equal(await editor.getByText(/temporary sentence/).count(), 0, "reverted text still shown");
+      await admin.waitForTimeout(2500);
+      const after = (await db.topic.findUniqueOrThrow({ where: { id: topic.id } })).content;
+      assert.ok(!JSON.stringify(after).includes("temporary sentence"), "reverted text still saved");
+      assert.equal(JSON.stringify(after).length, before.length, "content should match the pre-edit copy");
     });
 
     await step("admin can create a topic", async () => {
