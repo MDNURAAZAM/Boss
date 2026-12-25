@@ -21,7 +21,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { restrictToVerticalAxis } from "@/lib/dnd-modifiers";
-import { ChevronsDownUp, ChevronsUpDown, FileText, Plus } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { NameDialog, useFolderActions } from "@/components/folders/folder-actions";
@@ -140,26 +140,14 @@ export function TopicList({ folderId, initialTopics }: { folderId: string; initi
     />
   );
 
+  // Empty folder: nothing to show readers; admins just get the "New topic" button.
   if (topics.length === 0) {
+    if (!isAdmin) return null;
     return (
-      <section>
-        {header}
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-14 text-center">
-          <span className="flex size-11 items-center justify-center rounded-full bg-muted">
-            <FileText className="size-5 text-muted-foreground" />
-          </span>
-          <div>
-            <p className="font-medium">No topics in this folder yet</p>
-            <p className="text-sm text-muted-foreground">
-              {isAdmin ? "Create the first topic to start writing notes." : "Check back later — nothing has been added here yet."}
-            </p>
-          </div>
-          {isAdmin && (
-            <Button size="sm" onClick={() => setCreating(true)} disabled={!online}>
-              <Plus /> New topic
-            </Button>
-          )}
-        </div>
+      <section className="flex justify-end">
+        <Button size="sm" onClick={() => setCreating(true)} disabled={!online}>
+          <Plus /> New topic
+        </Button>
         {createDialog}
       </section>
     );
