@@ -69,15 +69,17 @@ export function ImageGallery({
               )}
               {isAdmin && canEdit && (
                 <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
+                  {onInsert && (
                   <button
                     type="button"
-                    onClick={() => onInsert?.(img)}
+                    onClick={() => onInsert(img)}
                     aria-label="Insert into note"
                     title="Insert into note"
                     className="rounded-md bg-black/60 p-1 text-white hover:bg-black/80"
                   >
                     <Plus className="size-3.5" />
                   </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onDelete?.(img)}

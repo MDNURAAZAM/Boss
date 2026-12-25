@@ -13,6 +13,7 @@ const isImage = (f: File) => f.type.startsWith("image/");
 export function TopicEditor({
   initialContent,
   editable,
+  showToolbar,
   onChange,
   onReady,
   onImageFiles,
@@ -20,6 +21,8 @@ export function TopicEditor({
 }: {
   initialContent: JSONContent;
   editable: boolean;
+  /** Formatting toolbar + word count; shown only in edit mode. */
+  showToolbar: boolean;
   onChange: (doc: JSONContent) => void;
   onReady?: (editor: Editor | null) => void;
   /** Files pasted/dropped into the editor, or null to open the picker. */
@@ -27,7 +30,7 @@ export function TopicEditor({
   onSaveNow: () => void;
 }) {
   const extensions = useMemo(
-    () => buildExtensions({ editable: true, placeholder: "Write your notes… (headings, lists, code blocks, tables, images)" }),
+    () => buildExtensions({ editable: true, placeholder: "Write your notes… (headings, lists, tables, diagrams)" }),
     [],
   );
   const cb = useRef({ onChange, onImageFiles, onSaveNow });
@@ -87,11 +90,13 @@ export function TopicEditor({
 
   return (
     <div className="relative">
-      <EditorToolbar editor={editor} onImage={() => onImageFiles(null)} />
+      {showToolbar && <EditorToolbar editor={editor} onImage={() => onImageFiles(null)} />}
       <EditorContent editor={editor} />
-      <div className="flex justify-end border-t px-4 py-1.5 text-xs text-muted-foreground tabular-nums">
-        {words.toLocaleString()} {words === 1 ? "word" : "words"}
-      </div>
+      {showToolbar && (
+        <div className="flex justify-end border-t px-4 py-1.5 text-xs text-muted-foreground tabular-nums">
+          {words.toLocaleString()} {words === 1 ? "word" : "words"}
+        </div>
+      )}
     </div>
   );
 }

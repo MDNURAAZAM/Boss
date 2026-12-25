@@ -4,8 +4,6 @@ import { useState } from "react";
 import { useEditorState, type Editor } from "@tiptap/react";
 import {
   Bold,
-  Code,
-  Code2,
   Heading1,
   Heading2,
   Heading3,
@@ -47,11 +45,9 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       italic: e.isActive("italic"),
       underline: e.isActive("underline"),
       strike: e.isActive("strike"),
-      code: e.isActive("code"),
       bullet: e.isActive("bulletList"),
       ordered: e.isActive("orderedList"),
       quote: e.isActive("blockquote"),
-      codeBlock: e.isActive("codeBlock"),
       link: e.isActive("link"),
       table: e.isActive("table"),
       canUndo: e.can().undo(),
@@ -76,16 +72,14 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       <Btn label="Italic (Ctrl+I)" active={s.italic} disabled={disabled} onClick={() => chain().toggleItalic().run()} icon={Italic} />
       <Btn label="Underline (Ctrl+U)" active={s.underline} disabled={disabled} onClick={() => chain().toggleUnderline().run()} icon={Underline} />
       <Btn label="Strikethrough" active={s.strike} disabled={disabled} onClick={() => chain().toggleStrike().run()} icon={Strikethrough} />
-      <Btn label="Inline code" active={s.code} disabled={disabled} onClick={() => chain().toggleCode().run()} icon={Code} />
       <LinkButton editor={editor} active={s.link} disabled={disabled} />
       <Sep />
       <Btn label="Bullet list" active={s.bullet} disabled={disabled} onClick={() => chain().toggleBulletList().run()} icon={List} />
       <Btn label="Numbered list" active={s.ordered} disabled={disabled} onClick={() => chain().toggleOrderedList().run()} icon={ListOrdered} />
       <Btn label="Quote" active={s.quote} disabled={disabled} onClick={() => chain().toggleBlockquote().run()} icon={Quote} />
-      <Btn label="Code block" active={s.codeBlock} disabled={disabled} onClick={() => chain().toggleCodeBlock().run()} icon={Code2} />
       <Btn label="Divider" disabled={disabled} onClick={() => chain().setHorizontalRule().run()} icon={Minus} />
       <TableMenu editor={editor} inTable={s.table} disabled={disabled} />
-      <Btn label="Add images" disabled={disabled} onClick={onImage} icon={ImagePlus} />
+      <Btn label="Add images or diagrams" disabled={disabled} onClick={onImage} icon={ImagePlus} />
       <Sep />
       <Btn label="Undo (Ctrl+Z)" disabled={disabled || !s.canUndo} onClick={() => chain().undo().run()} icon={Undo2} />
       <Btn label="Redo (Ctrl+Shift+Z)" disabled={disabled || !s.canRedo} onClick={() => chain().redo().run()} icon={Redo2} />

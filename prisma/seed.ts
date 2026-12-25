@@ -60,10 +60,16 @@ const h = (level: number, text: string): JSONContent => ({
   attrs: { level },
   content: [{ type: "text", text }],
 });
-const code = (language: string, text: string): JSONContent => ({
-  type: "codeBlock",
-  attrs: { language },
-  content: [{ type: "text", text }],
+const ul = (...items: string[]): JSONContent => ({
+  type: "bulletList",
+  content: items.map((t) => ({ type: "listItem", content: [p(t)] })),
+});
+const table = (header: string[], ...rows: string[][]): JSONContent => ({
+  type: "table",
+  content: [
+    { type: "tableRow", content: header.map((c) => ({ type: "tableHeader", content: [p(c)] })) },
+    ...rows.map((r) => ({ type: "tableRow", content: r.map((c) => ({ type: "tableCell", content: [p(c)] })) })),
+  ],
 });
 const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
 
@@ -77,36 +83,41 @@ async function seedSample() {
       data: { folderId, title, position, content: content as object, plainText: docToPlainText(content) },
     });
 
-  const programming = await folder("Programming", null, 0);
-  const js = await folder("JavaScript", programming.id, 0);
-  const fundamentals = await folder("Fundamentals", js.id, 0);
-  await folder("Advanced Concepts", js.id, 1);
-  const python = await folder("Python", programming.id, 1);
-  await folder("Basics", python.id, 0);
-  await folder("OOP", python.id, 1);
-  const cs = await folder("Computer Science", null, 1);
-  await folder("Data Structures", cs.id, 0);
-  await folder("Algorithms", cs.id, 1);
-  const business = await folder("Business", null, 2);
-  await folder("Marketing", business.id, 0);
-  await folder("Finance", business.id, 1);
+  const anatomy = await folder("Anatomy", null, 0);
+  const upperLimb = await folder("Upper Limb", anatomy.id, 0);
+  await folder("Thorax", anatomy.id, 1);
+  await folder("Head & Neck", anatomy.id, 2);
+  const physiology = await folder("Physiology", null, 1);
+  const cvs = await folder("Cardiovascular System", physiology.id, 0);
+  await folder("Respiratory System", physiology.id, 1);
+  await folder("Biochemistry", null, 2);
+  const pharmacology = await folder("Pharmacology", null, 3);
+  await folder("Autonomic Drugs", pharmacology.id, 0);
+  await folder("Pathology", null, 4);
 
-  await topic(fundamentals.id, "Variables", 0, doc(
-    h(2, "let, const and var"),
-    p("Prefer const by default; use let when a binding must be reassigned. Avoid var – it is function-scoped and hoisted."),
-    code("javascript", "const name = 'Ada';\nlet count = 0;\ncount += 1;"),
+  await topic(upperLimb.id, "Brachial plexus", 0, doc(
+    h(2, "Overview"),
+    p("Network of nerves formed by the ventral rami of C5–T1 that supplies the upper limb."),
+    h(3, "Parts (proximal to distal)"),
+    ul("Roots (C5–T1)", "Trunks: upper, middle, lower", "Divisions: anterior and posterior", "Cords: lateral, posterior, medial", "Terminal branches"),
+    h(3, "Terminal branches"),
+    table(
+      ["Nerve", "Roots", "Key motor supply"],
+      ["Musculocutaneous", "C5–C7", "Flexors of the arm"],
+      ["Axillary", "C5–C6", "Deltoid, teres minor"],
+      ["Radial", "C5–T1", "Extensors of arm and forearm"],
+      ["Median", "C6–T1", "Most forearm flexors, thenar muscles"],
+      ["Ulnar", "C8–T1", "Most intrinsic hand muscles"],
+    ),
   ));
-  await topic(fundamentals.id, "Functions", 1, doc(
-    p("Functions are first-class values: they can be passed around, returned and stored."),
-    code("javascript", "const add = (a, b) => a + b;\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}"),
+  await topic(upperLimb.id, "Erb's palsy", 1, doc(
+    p("Injury to the upper trunk (C5–C6), classically from excessive lateral neck flexion during birth."),
+    ul("Arm adducted and medially rotated", "Forearm extended and pronated", "“Waiter's tip” posture"),
   ));
-  await topic(fundamentals.id, "Closures", 2, doc(
-    p("A closure is a function that remembers the variables of the scope where it was created."),
-    code("javascript", "function counter() {\n  let n = 0;\n  return () => ++n;\n}\nconst next = counter();\nnext(); // 1\nnext(); // 2"),
-  ));
-  await topic(python.id, "List comprehensions", 0, doc(
-    p("A concise way to build lists from iterables."),
-    code("python", "squares = [n * n for n in range(10) if n % 2 == 0]"),
+  await topic(cvs.id, "Cardiac cycle", 0, doc(
+    h(2, "Phases"),
+    ul("Atrial systole", "Isovolumetric contraction", "Ventricular ejection", "Isovolumetric relaxation", "Ventricular filling"),
+    p("S1 marks closure of the AV valves; S2 marks closure of the semilunar valves."),
   ));
   console.log("✔ Sample knowledge base created");
 }

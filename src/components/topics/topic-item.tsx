@@ -75,6 +75,7 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
   const confirm = useConfirm();
   const [title, setTitle] = useState(topic.title);
   const [editingTitle, setEditingTitle] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [content, setContent] = useState<JSONContent>(topic.content);
   const [images, setImages] = useState<UploadedImage[]>(topic.images);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -111,6 +112,18 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
 
   const inNote = useMemo(() => collectImageSrcs(content), [content]);
   const canEdit = isAdmin && online;
+  const editMode = canEdit && editing;
+
+  const startEditing = () => {
+    if (!open) onToggle();
+    setEditing(true);
+    // Focus once the editor has switched to editable.
+    requestAnimationFrame(() => editorRef.current?.commands.focus("end"));
+  };
+  const stopEditing = () => {
+    setEditing(false);
+    save.retry(); // flush pending changes now instead of waiting for the debounce
+  };
 
   const onContentChange = useCallback(
     (doc: JSONContent) => {
@@ -253,7 +266,10 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
         ) : (
           <button
             type="button"
-            onClick={onToggle}
+            onClick={() => {
+              if (open && editing) stopEditing();
+              onToggle();
+            }}
             onDoubleClick={() => canEdit && setEditingTitle(true)}
             aria-expanded={open}
             aria-controls={`topic-body-${topic.id}`}
@@ -271,6 +287,16 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
           </button>
         )}
         {isAdmin && <SaveIndicator status={save.status} error={save.error} onRetry={save.retry} />}
+        {isAdmin &&
+          (editMode ? (
+            <Button size="xs" variant="secondary" onClick={stopEditing} aria-label={`Done editing ${title}`}>
+              <Check /> Done
+            </Button>
+          ) : (
+            <Button variant="ghost" size="icon-sm" onClick={startEditing} disabled={!online} aria-label={`Edit ${title}`} title="Edit">
+              <Pencil />
+            </Button>
+          ))}
         {isAdmin && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -322,7 +348,8 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
             <TopicEditor
               key={editorKey}
               initialContent={content}
-              editable={canEdit}
+              editable={editMode}
+              showToolbar={editMode}
               onChange={onContentChange}
               onReady={onEditorReady}
               onSaveNow={save.retry}
@@ -346,7 +373,7 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
               setUploadFiles(undefined);
               setUploadOpen(true);
             }}
-            onInsert={(img) => insertImages([img])}
+            onInsert={editMode ? (img) => insertImages([img]) : undefined}
             onDelete={removeImage}
           />
         </div>
@@ -359,7 +386,7 @@ export function TopicItem({ topic, folderId, open, onToggle, isAdmin, folders, h
             onOpenChange={setUploadOpen}
             topicId={topic.id}
             initialFiles={uploadFiles}
-            insertIntoNote={editorReady}
+            insertIntoNote={editorReady && editMode}
             onUploaded={(imgs, insert) => {
               setImages((prev) => [...prev, ...imgs]);
               if (insert) insertImages(imgs);

@@ -85,18 +85,20 @@ async function main() {
       await admin.getByRole("navigation", { name: "Breadcrumb" }).getByText("UI Test Folder").waitFor();
     });
 
-    await step("expanding a topic shows the editor with syntax-highlighted code block", async () => {
+    await step("expanding a topic opens it read-only; the toolbar appears only after clicking Edit", async () => {
       await admin.getByRole("button", { name: /^UI Closures/ }).click();
       const editor = admin.getByRole("textbox", { name: "Topic notes" });
       await editor.waitFor();
-      await admin.getByRole("toolbar", { name: "Formatting" }).waitFor();
+      assert.equal(await editor.getAttribute("contenteditable"), "false", "editor should start read-only");
+      assert.equal(await admin.getByRole("toolbar", { name: "Formatting" }).count(), 0, "toolbar visible before Edit");
+      // Existing code blocks still render highlighted.
       const keywordSpans = await admin.locator(".note-content pre .hljs-keyword").count();
       assert.ok(keywordSpans >= 2, `expected highlighted keywords, got ${keywordSpans}`);
-      assert.equal(await admin.getByLabel("Code language").inputValue(), "javascript");
-      await admin.getByRole("button", { name: "Copy code" }).click();
-      await admin.getByRole("button", { name: "Copied" }).waitFor();
-      const clip = await admin.evaluate(() => navigator.clipboard.readText());
-      assert.match(clip, /return \(\) => \+\+n;/);
+
+      await admin.getByRole("button", { name: "Edit UI Closures" }).click();
+      await admin.getByRole("toolbar", { name: "Formatting" }).waitFor();
+      assert.equal(await editor.getAttribute("contenteditable"), "true");
+      assert.equal(await admin.getByRole("button", { name: "Code block" }).count(), 0, "code tools should be gone");
     });
 
     await step("typing auto-saves: Saving… then Saved after the DB confirms", async () => {
@@ -136,7 +138,7 @@ async function main() {
 
     await step("uploading an image inserts it into the note and auto-saves", async () => {
       const png = await sharp({ create: { width: 64, height: 48, channels: 3, background: "#4a8" } }).png().toBuffer();
-      await admin.getByLabel("Add images").click();
+      await admin.getByLabel("Add images or diagrams").click();
       await admin.locator('input[type="file"]').setInputFiles({ name: "ui-test.png", mimeType: "image/png", buffer: png });
       await admin.getByRole("dialog").getByRole("button", { name: /upload/i }).click();
       await admin.getByRole("dialog").waitFor({ state: "detached" });
@@ -146,6 +148,13 @@ async function main() {
       assert.equal(row.images.length, 1, "image row not created");
       const blocks = (row.content as { content: { type: string; attrs?: { src?: string } }[] }).content;
       assert.ok(blocks.some((b) => b.type === "image" && b.attrs?.src === `/api/images/${row.images[0].id}`), "image node not saved");
+    });
+
+    await step("Done hides the toolbar and makes the note read-only again", async () => {
+      await admin.getByRole("button", { name: "Done editing UI Closures" }).click();
+      await admin.getByRole("toolbar", { name: "Formatting" }).waitFor({ state: "detached" });
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      assert.equal(await editor.getAttribute("contenteditable"), "false");
     });
 
     await step("admin can create a topic", async () => {

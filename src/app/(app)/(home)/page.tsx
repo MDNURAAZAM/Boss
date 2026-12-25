@@ -177,7 +177,7 @@ function EmptyInstall({ isAdmin }: { isAdmin: boolean }) {
         <h2 className="text-lg font-semibold">Your knowledge base is empty</h2>
         <p className="mt-1 max-w-sm text-sm text-muted-foreground">
           {isAdmin
-            ? "Start by creating a folder — for example “Programming” — then add subfolders and topics inside it."
+            ? "Start by creating a folder — for example “Anatomy” — then add subfolders and topics inside it."
             : "The admin hasn't added any learning materials yet. Check back soon."}
         </p>
       </div>
