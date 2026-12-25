@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useId, useMemo, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   DndContext,
@@ -61,6 +61,8 @@ export function TopicList({ folderId, initialTopics }: { folderId: string; initi
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  // Stable id so dnd-kit's accessibility ids match between SSR and hydration.
+  const dndId = useId();
 
   const ids = useMemo(() => topics.map((t) => t.id), [topics]);
   const allOpen = topics.length > 0 && topics.every((t) => expanded.has(t.id));
@@ -195,7 +197,7 @@ export function TopicList({ folderId, initialTopics }: { folderId: string; initi
     <section>
       {header}
       {isAdmin ? (
-        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} modifiers={[restrictToVerticalAxis]}>
+        <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd} modifiers={[restrictToVerticalAxis]}>
           <SortableContext items={ids} strategy={verticalListSortingStrategy}>
             <div className="space-y-2">{items}</div>
           </SortableContext>

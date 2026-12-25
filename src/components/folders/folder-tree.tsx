@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useId, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -97,6 +97,8 @@ export function FolderTree({ onNavigate }: { onNavigate?: () => void }) {
     useSensor(PointerSensor, { activationConstraint: { delay: 250, tolerance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 300, tolerance: 6 } }),
   );
+  // Stable id so dnd-kit's accessibility ids match between SSR and hydration.
+  const dndId = useId();
   const forbidden = useMemo(
     () => (dragging ? new Set([dragging.id, ...descendantIds(folders, dragging.id)]) : new Set<string>()),
     [dragging, folders],
@@ -196,6 +198,7 @@ export function FolderTree({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <DndContext
+      id={dndId}
       sensors={sensors}
       onDragStart={(e: DragStartEvent) => setDragging(folders.find((f) => f.id === e.active.id) as TreeNode)}
       onDragMove={(e) => setDrop(computeDrop(e))}
