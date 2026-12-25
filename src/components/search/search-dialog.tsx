@@ -75,7 +75,7 @@ function SearchPalette({ onClose }: { onClose: () => void }) {
               onClose();
             }
           }}
-          placeholder="Search folders, topics, code…"
+          placeholder="Search folders and topics…"
           aria-label="Search"
           className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
           maxLength={100}

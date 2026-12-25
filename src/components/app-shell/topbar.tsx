@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useTheme } from "next-themes";
-import { Keyboard, LogOut, Menu, Monitor, Moon, Search, Shield, Sun, WifiOff } from "lucide-react";
+import { CloudDownload, Keyboard, Loader2, LogOut, Menu, Monitor, Moon, Search, Shield, Sun, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -18,11 +18,16 @@ import { useViewer } from "@/components/viewer-context";
 import { clearOfflineData } from "@/components/pwa/service-worker-registrar";
 import { useOnline } from "@/hooks/use-online";
 import { signOutAction } from "@/app/(app)/actions";
+import { offlineStore, requestOfflineSync, syncIfStale } from "@/lib/offline-sync";
+import { TimeAgo } from "@/components/time-ago";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { open } = useSearchDialog();
   const online = useOnline();
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+
+  // Signed in: keep a fresh copy of every note on the device for offline reading.
+  useEffect(() => syncIfStale(), []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -111,6 +116,7 @@ function UserMenu({ onShortcuts }: { onShortcuts: () => void }) {
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        <OfflineMenuItem />
         <DropdownMenuItem onSelect={onShortcuts}>
           <Keyboard /> Keyboard shortcuts
         </DropdownMenuItem>
@@ -125,6 +131,41 @@ function UserMenu({ onShortcuts }: { onShortcuts: () => void }) {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Status of the offline copy, with a manual "update now". Hidden when service workers aren't available (dev). */
+function OfflineMenuItem() {
+  const s = useSyncExternalStore(offlineStore.subscribe, offlineStore.get, offlineStore.getServer);
+  const online = useOnline();
+  if (!s.supported) return null;
+  return (
+    <DropdownMenuItem
+      disabled={s.syncing || !online}
+      onSelect={(e) => {
+        e.preventDefault();
+        void requestOfflineSync();
+      }}
+      className="items-start"
+    >
+      {s.syncing ? <Loader2 className="mt-0.5 animate-spin" /> : <CloudDownload className="mt-0.5" />}
+      <span className="flex flex-col">
+        <span>{s.syncing ? "Saving for offline…" : s.syncedAt ? "Update offline copy" : "Save for offline reading"}</span>
+        <span className="text-xs text-muted-foreground">
+          {s.syncing ? (
+            s.total ? `${s.done} of ${s.total}` : "Starting…"
+          ) : s.error ? (
+            <span className="text-destructive">{s.error}</span>
+          ) : s.syncedAt ? (
+            <>
+              {s.topics} topics · saved <TimeAgo date={new Date(s.syncedAt).toISOString()} />
+            </>
+          ) : (
+            "Read all notes without a connection"
+          )}
+        </span>
+      </span>
+    </DropdownMenuItem>
   );
 }
 

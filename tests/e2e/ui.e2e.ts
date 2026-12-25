@@ -42,6 +42,16 @@ async function main() {
   await db.user.deleteMany({ where: { email: READER.email } });
   await db.user.create({ data: { email: READER.email, passwordHash: await bcrypt.hash(READER.password, 12), role: "USER" } });
   const folder = await db.folder.create({ data: { name: "UI Test Folder", position: 9999 } });
+  // Never opened online by the reader: proves the whole knowledge base is saved for offline reading.
+  const offlineFolder = await db.folder.create({ data: { name: "UI Offline Folder", position: 10000 } });
+  await db.topic.create({
+    data: {
+      folderId: offlineFolder.id,
+      title: "UI Offline topic",
+      plainText: "Readable without a connection",
+      content: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Readable without a connection" }] }] },
+    },
+  });
   const topic = await db.topic.create({
     data: {
       folderId: folder.id,
@@ -351,6 +361,35 @@ async function main() {
       await reader.screenshot({ path: path.join(SHOTS, "4-reader-dark.png") });
     });
 
+    await step("offline: every note is saved; an unvisited folder can be read and searched offline", async () => {
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+      const o = await ctx.newPage(); // not watched: offline fetch failures are expected here
+      try {
+        await login(o, READER.email, READER.password);
+        await o.waitForTimeout(1500);
+        if (!(await o.evaluate(async () => !!(await navigator.serviceWorker?.getRegistration())))) {
+          results.push("  – offline check skipped (no service worker: dev server)");
+          return;
+        }
+        await o.waitForFunction(() => !!localStorage.getItem("notes-offline-sync"), null, { timeout: 90_000 });
+        await ctx.setOffline(true);
+        await o.getByRole("status").filter({ hasText: "Offline" }).waitFor();
+        await o.getByRole("tree").getByRole("link", { name: "UI Offline Folder" }).click();
+        await o.getByRole("button", { name: /^UI Offline topic/ }).click({ timeout: 20_000 });
+        await o.locator(".note-content").getByText("Readable without a connection").waitFor();
+        assert.equal(await o.locator('[contenteditable="true"]').count(), 0, "offline copy must be read-only");
+
+        await o.keyboard.press("Control+k");
+        await o.getByRole("dialog").waitFor();
+        await o.getByRole("textbox", { name: "Search" }).fill("without a connection");
+        await o.getByRole("listbox", { name: "Search results" }).getByRole("link", { name: /UI Offline topic/ }).waitFor({ timeout: 10_000 });
+        await o.screenshot({ path: path.join(SHOTS, "5-offline-search.png") });
+      } finally {
+        await ctx.setOffline(false);
+        await ctx.close();
+      }
+    });
+
     // ── Mobile ───────────────────────────────────────────────────────────
     await step("mobile layout: drawer navigation and accordion", async () => {
       const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -413,7 +452,7 @@ async function main() {
     // Safety net: never cascade-delete folders the test did not create.
     const rescued = await db.folder.updateMany({ where: { parentId: folder.id }, data: { parentId: null } });
     if (rescued.count) console.warn(`⚠ moved ${rescued.count} pre-existing folder(s) out of the test folder before cleanup`);
-    await db.folder.deleteMany({ where: { id: folder.id } });
+    await db.folder.deleteMany({ where: { id: { in: [folder.id, offlineFolder.id] } } });
     await db.user.deleteMany({ where: { email: READER.email } });
     await db.$disconnect();
   }

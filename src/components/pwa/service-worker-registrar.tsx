@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { toast } from "sonner";
+import { forgetOfflineSync, initOfflineSync } from "@/lib/offline-sync";
 
 /** Registers /sw.js in production builds (dev keeps it off to avoid stale caches). */
 export function ServiceWorkerRegistrar() {
@@ -19,9 +21,18 @@ export function ServiceWorkerRegistrar() {
       })().catch(() => {});
       return;
     }
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => {
-      console.warn("Service worker registration failed", err);
-    });
+    navigator.serviceWorker
+      .register("/sw.js", { scope: "/" })
+      .then(() =>
+        initOfflineSync((topics) =>
+          toast.success("Saved for offline reading", {
+            description: `${topics} topic${topics === 1 ? "" : "s"} can now be read without a connection.`,
+          }),
+        ),
+      )
+      .catch((err) => {
+        console.warn("Service worker registration failed", err);
+      });
   }, []);
   return null;
 }
@@ -29,6 +40,7 @@ export function ServiceWorkerRegistrar() {
 /** Wipes cached pages/images (called on sign-out so the next user sees nothing). */
 export async function clearOfflineData() {
   try {
+    forgetOfflineSync();
     if ("caches" in window) {
       const keys = await caches.keys();
       await Promise.all(keys.filter((k) => k.startsWith("notes-")).map((k) => caches.delete(k)));

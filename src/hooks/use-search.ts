@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { searchOffline } from "@/lib/offline-sync";
 
 export type SearchResult =
   | { kind: "folder"; id: string; title: string; path: string[]; folderId: string }
@@ -22,7 +23,13 @@ export function useSearch(query: string, delay = 250): State {
     if (!q) return;
     const ctrl = new AbortController();
     const timer = setTimeout(async () => {
-      if (!navigator.onLine) return setSettled({ query: q, status: "offline", results: [] });
+      // Offline: search the copy saved for offline reading (if there is one).
+      const offline = async () => {
+        const results = await searchOffline(q).catch(() => null);
+        if (ctrl.signal.aborted) return;
+        setSettled(results ? { query: q, status: "done", results } : { query: q, status: "offline", results: [] });
+      };
+      if (!navigator.onLine) return void offline();
       try {
         const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
         const body = await res.json().catch(() => ({}));
@@ -30,6 +37,7 @@ export function useSearch(query: string, delay = 250): State {
         setSettled({ query: q, status: "done", results: body.results ?? [] });
       } catch (err) {
         if ((err as Error).name === "AbortError") return;
+        if (!navigator.onLine) return void offline();
         setSettled({
           query: q,
           status: navigator.onLine ? "error" : "offline",
