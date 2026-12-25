@@ -6,7 +6,19 @@ import { useEffect } from "react";
 export function ServiceWorkerRegistrar() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    if (process.env.NODE_ENV !== "production" && !process.env.NEXT_PUBLIC_ENABLE_SW_IN_DEV) return;
+    if (process.env.NODE_ENV !== "production" && !process.env.NEXT_PUBLIC_ENABLE_SW_IN_DEV) {
+      // A worker left over from a production run on the same origin would keep
+      // serving stale JS chunks in dev (causing bogus hydration mismatches).
+      void (async () => {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        if (regs.length === 0) return;
+        await Promise.all(regs.map((r) => r.unregister()));
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith("notes-")).map((k) => caches.delete(k)));
+        console.info("Removed a stale service worker; reload the page to load fresh code.");
+      })().catch(() => {});
+      return;
+    }
     navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch((err) => {
       console.warn("Service worker registration failed", err);
     });
