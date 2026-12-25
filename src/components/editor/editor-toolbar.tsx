@@ -5,6 +5,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { NodeSelection } from "@tiptap/pm/state";
 import {
   AlignCenter,
+  AlignJustify,
   AlignLeft,
   AlignRight,
   Bold,
@@ -59,6 +60,11 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       canUndo: e.can().undo(),
       canRedo: e.can().redo(),
       editable: e.isEditable,
+      textAlign: ((["center", "right", "justify"] as const).find((a) => e.isActive({ textAlign: a })) ?? "left") as
+        | "left"
+        | "center"
+        | "right"
+        | "justify",
       image: (() => {
         const sel = e.state.selection;
         return sel instanceof NodeSelection && sel.node.type.name === "image"
@@ -97,26 +103,61 @@ export function EditorToolbar({ editor, onImage }: { editor: Editor; onImage: ()
       <Btn label="Divider" disabled={disabled} onClick={() => chain().setHorizontalRule().run()} icon={Minus} />
       <TableMenu editor={editor} inTable={s.table} disabled={disabled} />
       <Btn label="Add images or diagrams" disabled={disabled} onClick={onImage} icon={ImagePlus} />
-      {(
-        [
-          ["left", "Image left (text wraps on the right)", AlignLeft],
-          ["center", "Image center", AlignCenter],
-          ["right", "Image right (text wraps on the left)", AlignRight],
-        ] as const
-      ).map(([value, label, icon]) => (
-        <Btn
-          key={value}
-          label={s.image ? label : `${label} – select an image first`}
-          icon={icon}
-          active={s.image?.align === value}
-          disabled={disabled || !s.image}
-          onClick={() => s.image && chain().updateAttributes("image", imageAlignAttrs(value, s.image.pct)).run()}
-        />
-      ))}
+      <Sep />
+      <AlignButtons editor={editor} image={s.image} textAlign={s.textAlign} disabled={disabled} />
       <Sep />
       <Btn label="Undo (Ctrl+Z)" disabled={disabled || !s.canUndo} onClick={() => chain().undo().run()} icon={Undo2} />
       <Btn label="Redo (Ctrl+Shift+Z)" disabled={disabled || !s.canRedo} onClick={() => chain().redo().run()} icon={Redo2} />
     </div>
+  );
+}
+
+/**
+ * One set of alignment buttons: with an image selected they place the image
+ * (text wraps beside it); otherwise they align the current paragraph or heading.
+ */
+function AlignButtons({
+  editor,
+  image,
+  textAlign,
+  disabled,
+}: {
+  editor: Editor;
+  image: { align: ImageAlign; pct: number | null } | null;
+  textAlign: "left" | "center" | "right" | "justify";
+  disabled: boolean;
+}) {
+  const chain = () => editor.chain().focus();
+  const buttons = [
+    { value: "left", icon: AlignLeft, text: "Align text left", img: "Image left (text wraps on the right)" },
+    { value: "center", icon: AlignCenter, text: "Center text", img: "Image center" },
+    { value: "right", icon: AlignRight, text: "Align text right", img: "Image right (text wraps on the left)" },
+    { value: "justify", icon: AlignJustify, text: "Justify text", img: null },
+  ] as const;
+  return (
+    <>
+      {buttons.map((b) =>
+        image ? (
+          <Btn
+            key={b.value}
+            label={b.img ?? "Justify – not available for images"}
+            icon={b.icon}
+            active={image.align === b.value}
+            disabled={disabled || b.value === "justify"}
+            onClick={() => b.value !== "justify" && chain().updateAttributes("image", imageAlignAttrs(b.value, image.pct)).run()}
+          />
+        ) : (
+          <Btn
+            key={b.value}
+            label={b.text}
+            icon={b.icon}
+            active={textAlign === b.value}
+            disabled={disabled}
+            onClick={() => (b.value === "left" ? chain().unsetTextAlign().run() : chain().setTextAlign(b.value).run())}
+          />
+        ),
+      )}
+    </>
   );
 }
 

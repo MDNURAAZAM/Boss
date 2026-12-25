@@ -14,6 +14,18 @@ const t = (text: string, marks?: JSONContent["marks"]): JSONContent => ({ type: 
 const IMG = "/api/images/cm0abcdefghijklmnopqrstuv";
 
 describe("sanitizeDoc", () => {
+  it("keeps center/right/justify alignment on paragraphs and headings only", () => {
+    const out = sanitizeDoc(
+      doc(
+        { type: "paragraph", attrs: { textAlign: "center" }, content: [t("a")] },
+        { type: "paragraph", attrs: { textAlign: "left" }, content: [t("b")] },
+        { type: "paragraph", attrs: { textAlign: "expression(x)" }, content: [t("c")] },
+        { type: "heading", attrs: { level: 2, textAlign: "justify" }, content: [t("d")] },
+      ),
+    );
+    expect(out.content!.map((n) => n.attrs ?? null)).toEqual([{ textAlign: "center" }, null, null, { level: 2, textAlign: "justify" }]);
+  });
+
   it("keeps hex colours, listed fonts, sizes 8–72px and highlights; drops anything else", () => {
     const out = sanitizeDoc(
       doc(

@@ -270,7 +270,7 @@ async function main() {
       assert.equal((await blocks())[0].attrs?.align ?? null, null);
     });
 
-    await step("main toolbar aligns the selected image (disabled with no image selected)", async () => {
+    await step("toolbar alignment: aligns text, or the image when one is selected", async () => {
       const align = async () =>
         ((await db.topic.findUniqueOrThrow({ where: { id: topic.id } })).content as { content: { type: string; attrs?: { align?: string | null } }[] }).content.find(
           (b) => b.type === "image",
@@ -280,7 +280,18 @@ async function main() {
         await admin.waitForTimeout(1500);
       };
       await admin.getByRole("textbox", { name: "Topic notes" }).locator("h2").first().click();
-      assert.ok(await admin.getByRole("button", { name: /^Image right/ }).isDisabled(), "align should be disabled without an image");
+      // Without an image selected the same buttons align text: centre the heading, then back to left.
+      await admin.getByRole("button", { name: "Center text" }).click();
+      await saved();
+      const headingAlign = async () =>
+        ((await db.topic.findUniqueOrThrow({ where: { id: topic.id } })).content as { content: { type: string; attrs?: { textAlign?: string } }[] }).content.find(
+          (b) => b.type === "heading",
+        )?.attrs?.textAlign ?? null;
+      assert.equal(await headingAlign(), "center");
+      assert.match((await admin.getByRole("textbox", { name: "Topic notes" }).locator("h2").first().getAttribute("style")) ?? "", /text-align: center/);
+      await admin.getByRole("button", { name: "Align text left" }).click();
+      await saved();
+      assert.equal(await headingAlign(), null);
       await admin.locator(".note-content .note-image img").click();
       await admin.getByRole("button", { name: "Image right (text wraps on the left)" }).click();
       await saved();

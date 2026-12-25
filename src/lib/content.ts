@@ -78,6 +78,9 @@ const str = (v: unknown, max: number): string | null =>
 
 type MarkOut = NonNullable<JSONContent["marks"]>[number];
 
+/** Paragraph/heading alignment; left is the default and is not stored. */
+const TEXT_ALIGNS = new Set(["center", "right", "justify"]);
+
 function sanitizeMarks(marks: unknown): MarkOut[] | undefined {
   if (!Array.isArray(marks)) return undefined;
   const out: MarkOut[] = [];
@@ -163,7 +166,10 @@ function sanitizeNode(node: unknown, depth: number, ctx: Ctx): JSONContent | nul
       const marks = sanitizeMarks(n.marks);
       return marks ? { type: "text", text: n.text, marks } : { type: "text", text: n.text };
     }
-    case "paragraph":
+    case "paragraph": {
+      const textAlign = TEXT_ALIGNS.has(a.textAlign as string) ? (a.textAlign as string) : null;
+      return withKids(textAlign ? { type: "paragraph", attrs: { textAlign } } : { type: "paragraph" });
+    }
     case "blockquote":
     case "bulletList":
     case "listItem":
@@ -173,7 +179,13 @@ function sanitizeNode(node: unknown, depth: number, ctx: Ctx): JSONContent | nul
     case "horizontalRule":
       return { type: n.type };
     case "heading":
-      return withKids({ type: "heading", attrs: { level: int(a.level, 1, 3) ?? 2 } });
+      return withKids({
+        type: "heading",
+        attrs: {
+          level: int(a.level, 1, 3) ?? 2,
+          ...(TEXT_ALIGNS.has(a.textAlign as string) ? { textAlign: a.textAlign as string } : {}),
+        },
+      });
     case "orderedList":
       return withKids({ type: "orderedList", attrs: { start: int(a.start, 0, 100_000) ?? 1 } });
     case "codeBlock": {

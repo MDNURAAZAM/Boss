@@ -5,6 +5,7 @@ import Image from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
 import { Color, FontFamily, FontSize, TextStyle } from "@tiptap/extension-text-style";
 import Highlight from "@tiptap/extension-highlight";
+import TextAlign from "@tiptap/extension-text-align";
 import { hexColor, textOn } from "@/lib/text-styles";
 import { CharacterCount, Placeholder } from "@tiptap/extensions";
 import { Plugin } from "@tiptap/pm/state";
@@ -125,6 +126,7 @@ export function buildExtensions({ editable, placeholder }: { editable: boolean; 
     Color,
     FontFamily,
     FontSize,
+    TextAlign.configure({ types: ["heading", "paragraph"], alignments: ["left", "center", "right", "justify"] }),
     NoteHighlight.configure({ multicolor: true }),
     CharacterCount,
     ...(editable && placeholder ? [Placeholder.configure({ placeholder })] : []),
