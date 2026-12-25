@@ -1,0 +1,110 @@
+// Personal Learning Notes – database schema
+// Folders use an adjacency list (parentId) => unlimited nesting depth.
+// Ordering among siblings uses an integer `position`.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String?
+  email        String   @unique
+  passwordHash String
+  role         Role     @default(USER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  topicViews    TopicView[]
+  createdTopics Topic[]     @relation("TopicCreatedBy")
+  updatedTopics Topic[]     @relation("TopicUpdatedBy")
+}
+
+model Folder {
+  id        String   @id @default(cuid())
+  name      String   @db.VarChar(120)
+  parentId  String?
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderTree")
+  topics   Topic[]
+
+  @@index([parentId, position])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "Folder_name_trgm_idx")
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  title       String   @db.VarChar(200)
+  /// TipTap document JSON (validated + sanitized server-side before storage)
+  content     Json     @default("{\"type\":\"doc\",\"content\":[]}")
+  /// Plain-text projection of `content`, used for search, snippets and word count
+  plainText   String   @default("")
+  folderId    String
+  position    Int      @default(0)
+  /// Optimistic-concurrency counter; incremented on every content/title write
+  version     Int      @default(1)
+  createdById String?
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  /// Full-text search vector, maintained by a DB trigger (see migration SQL)
+  searchVector Unsupported("tsvector")?
+
+  folder    Folder      @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  createdBy User?       @relation("TopicCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  updatedBy User?       @relation("TopicUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+  images    Image[]
+  views     TopicView[]
+
+  @@index([folderId, position])
+  @@index([updatedAt(sort: Desc)])
+  @@index([searchVector], type: Gin)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Topic_title_trgm_idx")
+  @@index([plainText(ops: raw("gin_trgm_ops"))], type: Gin, map: "Topic_plainText_trgm_idx")
+}
+
+model Image {
+  id         String   @id @default(cuid())
+  topicId    String
+  /// Object key inside the storage bucket – never a public URL.
+  storageKey String   @unique
+  fileName   String   @db.VarChar(255)
+  mimeType   String   @db.VarChar(64)
+  fileSize   Int
+  width      Int?
+  height     Int?
+  createdAt  DateTime @default(now())
+
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId, createdAt])
+}
+
+/// "Recently opened" tracking, one row per (user, topic).
+model TopicView {
+  userId   String
+  topicId  String
+  viewedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([userId, topicId])
+  @@index([userId, viewedAt(sort: Desc)])
+}

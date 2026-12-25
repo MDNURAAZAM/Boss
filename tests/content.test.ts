@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import {
+  ContentError,
+  countWords,
+  docToPlainText,
+  removeImageFromDoc,
+  sanitizeDoc,
+  type JSONContent,
+} from "@/lib/content";
+
+const doc = (...content: JSONContent[]): JSONContent => ({ type: "doc", content });
+const p = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
+const t = (text: string, marks?: JSONContent["marks"]): JSONContent => ({ type: "text", text, marks });
+const IMG = "/api/images/cm0abcdefghijklmnopqrstuv";
+
+describe("sanitizeDoc", () => {
+  it("keeps allowed structure intact", () => {
+    const input = doc(
+      { type: "heading", attrs: { level: 2 }, content: [t("Title")] },
+      p(t("bold", [{ type: "bold" }]), t(" and "), t("code", [{ type: "code" }])),
+      { type: "codeBlock", attrs: { language: "python" }, content: [t("print('hi')")] },
+      { type: "bulletList", content: [{ type: "listItem", content: [p(t("item"))] }] },
+    );
+    expect(sanitizeDoc(input)).toEqual(input);
+  });
+
+  it("drops unknown node types and marks", () => {
+    const out = sanitizeDoc(
+      doc(
+        { type: "script", content: [t("alert(1)")] },
+        { type: "iframe", attrs: { src: "https://evil.example" } },
+        p(t("x", [{ type: "bold" }, { type: "onclick" }, { type: "textStyle", attrs: { color: "red" } }])),
+      ),
+    );
+    expect(out).toEqual(doc(p(t("x", [{ type: "bold" }]))));
+  });
+
+  it("removes javascript:, data: and protocol-relative links but keeps safe ones", () => {
+    const link = (href: string) => p(t("l", [{ type: "link", attrs: { href, onclick: "x()" } }]));
+    const out = sanitizeDoc(
+      doc(
+        link("javascript:alert(1)"),
+        link("JaVaScRiPt:alert(1)"),
+        link("data:text/html,<script>alert(1)</script>"),
+        link("//evil.example/x"),
+        link("vbscript:msgbox"),
+        link("https://example.com/a?b=1"),
+        link("/folders/abc"),
+        link("mailto:me@example.com"),
+      ),
+    );
+    const hrefs = out.content!.map((n) => n.content?.[0].marks?.[0]?.attrs?.href ?? null);
+    expect(hrefs).toEqual([null, null, null, null, null, "https://example.com/a?b=1", "/folders/abc", "mailto:me@example.com"]);
+    // Attributes are rebuilt: only href/target/rel survive.
+    expect(out.content![5].content![0].marks![0].attrs).toEqual({
+      href: "https://example.com/a?b=1",
+      target: "_blank",
+      rel: "noopener noreferrer nofollow",
+    });
+  });
+
+  it("only allows images served by the app's own image proxy", () => {
+    const img = (src: string) => ({ type: "image", attrs: { src, alt: "a", onerror: "alert(1)" } });
+    const out = sanitizeDoc(
+      doc(img("https://evil.example/x.png"), img("javascript:alert(1)"), img("data:image/svg+xml;base64,AAA"), img("/api/images/../etc"), img(IMG)),
+    );
+    expect(out.content).toHaveLength(1);
+    expect(out.content![0].attrs).toEqual({ src: IMG, alt: "a", title: null, width: null, height: null });
+  });
+
+  it("clamps heading levels and strips marks inside code blocks", () => {
+    const out = sanitizeDoc(
+      doc(
+        { type: "heading", attrs: { level: 9 }, content: [t("h")] },
+        { type: "codeBlock", attrs: { language: "<script>" }, content: [t("a", [{ type: "bold" }]), t("b")] },
+      ),
+    );
+    expect(out.content![0].attrs).toEqual({ level: 2 });
+    expect(out.content![1]).toEqual({ type: "codeBlock", attrs: { language: null }, content: [t("ab")] });
+  });
+
+  it("rejects non-documents and abusive nesting", () => {
+    expect(() => sanitizeDoc({ type: "paragraph" })).toThrow(ContentError);
+    expect(() => sanitizeDoc("<p>hi</p>")).toThrow(ContentError);
+    let deep: JSONContent = t("x");
+    for (let i = 0; i < 100; i++) deep = { type: "blockquote", content: [deep] };
+    expect(() => sanitizeDoc(doc(deep))).toThrow(/nested too deeply/);
+  });
+
+  it("returns an empty doc for null", () => {
+    expect(sanitizeDoc(null)).toEqual({ type: "doc", content: [] });
+  });
+});
+
+describe("plain text + word count", () => {
+  it("extracts text including code and table cells", () => {
+    const text = docToPlainText(
+      doc(
+        { type: "heading", attrs: { level: 1 }, content: [t("Closures")] },
+        p(t("A function "), t("remembers", [{ type: "bold" }])),
+        { type: "codeBlock", attrs: { language: "javascript" }, content: [t("const add = (a) => a + 1;")] },
+        {
+          type: "table",
+          content: [{ type: "tableRow", content: [{ type: "tableCell", content: [p(t("cell1"))] }, { type: "tableCell", content: [p(t("cell2"))] }] }],
+        },
+      ),
+    );
+    expect(text).toContain("Closures");
+    expect(text).toContain("A function remembers");
+    expect(text).toContain("const add = (a) => a + 1;");
+    expect(text).toMatch(/cell1\s+cell2/);
+  });
+
+  it("counts words", () => {
+    expect(countWords("")).toBe(0);
+    expect(countWords("Hello, world! It's 2026.")).toBe(4);
+    expect(countWords("über naïve café")).toBe(3);
+  });
+});
+
+describe("removeImageFromDoc", () => {
+  it("removes every reference to an image", () => {
+    const input = doc(p(t("a")), { type: "image", attrs: { src: IMG } }, { type: "blockquote", content: [{ type: "image", attrs: { src: IMG } }] });
+    const { doc: out, changed } = removeImageFromDoc(input, IMG);
+    expect(changed).toBe(true);
+    expect(JSON.stringify(out)).not.toContain(IMG);
+    expect(removeImageFromDoc(out, IMG).changed).toBe(false);
+  });
+});

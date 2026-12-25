@@ -1,0 +1,258 @@
+/**
+ * Browser-level smoke test (headless Chromium) against a RUNNING server.
+ *   E2E_BASE_URL=http://localhost:3100 npx tsx tests/e2e/ui.e2e.ts [screenshotDir]
+ */
+import "dotenv/config";
+import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import path from "node:path";
+import bcrypt from "bcryptjs";
+import { chromium, type Page } from "playwright";
+import { PrismaPg } from "@prisma/adapter-pg";
+import { PrismaClient } from "../../src/generated/prisma/client";
+
+const BASE = process.env.E2E_BASE_URL ?? "http://localhost:3100";
+const SHOTS = process.argv[2] ?? path.join(process.cwd(), ".e2e-screenshots");
+mkdirSync(SHOTS, { recursive: true });
+const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }) });
+const READER = { email: "e2e-ui-reader@example.test", password: "e2e-ui-reader-password-1" };
+
+const results: string[] = [];
+let failed = 0;
+async function step(name: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+    results.push(`  ✔ ${name}`);
+  } catch (err) {
+    failed++;
+    results.push(`  ✖ ${name}\n      ${(err as Error).message.split("\n").slice(0, 4).join("\n      ")}`);
+  }
+}
+
+async function login(page: Page, email: string, password: string) {
+  await page.goto(`${BASE}/login`);
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.waitForURL(`${BASE}/`);
+}
+
+async function main() {
+  await db.user.deleteMany({ where: { email: READER.email } });
+  await db.user.create({ data: { email: READER.email, passwordHash: await bcrypt.hash(READER.password, 12), role: "USER" } });
+  const folder = await db.folder.create({ data: { name: "UI Test Folder", position: 9999 } });
+  const topic = await db.topic.create({
+    data: {
+      folderId: folder.id,
+      title: "UI Closures",
+      plainText: "function counter",
+      content: {
+        type: "doc",
+        content: [
+          { type: "paragraph", content: [{ type: "text", text: "Intro paragraph." }] },
+          { type: "codeBlock", attrs: { language: "javascript" }, content: [{ type: "text", text: "function counter() {\n  let n = 0;\n  return () => ++n;\n}" }] },
+        ],
+      },
+    },
+  });
+
+  const browser = await chromium.launch();
+  const errors: string[] = [];
+  const watch = (p: Page) => {
+    p.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
+    p.on("console", (m) => {
+      if (m.type() === "error" && !/Failed to load resource|401|favicon/.test(m.text())) errors.push(`console: ${m.text()}`);
+    });
+  };
+
+  try {
+    // ── Admin ────────────────────────────────────────────────────────────
+    const adminCtx = await browser.newContext({ viewport: { width: 1360, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+    const admin = await adminCtx.newPage();
+    watch(admin);
+
+    await step("admin logs in and sees the dashboard", async () => {
+      await login(admin, process.env.ADMIN_EMAIL!, process.env.ADMIN_PASSWORD!);
+      await admin.getByRole("heading", { name: /Welcome back|Your learning notes/ }).waitFor();
+      await admin.getByRole("tree", { name: "Folders" }).waitFor();
+      await admin.screenshot({ path: path.join(SHOTS, "1-dashboard.png") });
+    });
+
+    await step("sidebar tree navigates to a folder with breadcrumbs", async () => {
+      await admin.getByRole("tree").getByRole("link", { name: "UI Test Folder" }).click();
+      await admin.waitForURL(new RegExp(`/folders/${folder.id}`));
+      await admin.getByRole("navigation", { name: "Breadcrumb" }).getByText("UI Test Folder").waitFor();
+    });
+
+    await step("expanding a topic shows the editor with syntax-highlighted code block", async () => {
+      await admin.getByRole("button", { name: /^UI Closures/ }).click();
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      await editor.waitFor();
+      await admin.getByRole("toolbar", { name: "Formatting" }).waitFor();
+      const keywordSpans = await admin.locator(".note-content pre .hljs-keyword").count();
+      assert.ok(keywordSpans >= 2, `expected highlighted keywords, got ${keywordSpans}`);
+      assert.equal(await admin.getByLabel("Code language").inputValue(), "javascript");
+      await admin.getByRole("button", { name: "Copy code" }).click();
+      await admin.getByRole("button", { name: "Copied" }).waitFor();
+      const clip = await admin.evaluate(() => navigator.clipboard.readText());
+      assert.match(clip, /return \(\) => \+\+n;/);
+    });
+
+    await step("typing auto-saves: Saving… then Saved after the DB confirms", async () => {
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      await editor.locator("p").first().click();
+      await admin.keyboard.press("End");
+      await admin.keyboard.type(" Autosaved sentence from the browser.");
+      await admin.getByRole("status").filter({ hasText: /Saving/ }).first().waitFor({ timeout: 3000 });
+      await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+      const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id } });
+      assert.match(row.plainText, /Autosaved sentence from the browser\./);
+      assert.equal(row.version, 2);
+    });
+
+    await step("toolbar formatting (bold, heading) persists", async () => {
+      const editor = admin.getByRole("textbox", { name: "Topic notes" });
+      await editor.locator("p").first().click();
+      await admin.keyboard.press("End");
+      await admin.keyboard.press("Enter");
+      await admin.getByRole("button", { name: "Heading 2" }).click();
+      await admin.keyboard.type("Key ideas");
+      await admin.keyboard.press("Enter");
+      await admin.getByRole("button", { name: "Bold (Ctrl+B)" }).click();
+      await admin.keyboard.type("bold words");
+      await admin.getByRole("status").filter({ hasText: "Saved" }).first().waitFor({ timeout: 10000 });
+      await admin.waitForTimeout(1500);
+      const row = await db.topic.findUniqueOrThrow({ where: { id: topic.id } });
+      // jsonb does not preserve key order, so inspect the parsed structure.
+      const blocks = (row.content as { content: { type: string; attrs?: { level?: number }; content?: { text?: string; marks?: { type: string }[] }[] }[] }).content;
+      assert.ok(blocks.some((b) => b.type === "heading" && b.attrs?.level === 2 && b.content?.[0]?.text === "Key ideas"), "heading not saved");
+      assert.ok(
+        blocks.some((b) => b.content?.some((t) => t.text === "bold words" && t.marks?.some((m) => m.type === "bold"))),
+        "bold text not saved",
+      );
+      await admin.screenshot({ path: path.join(SHOTS, "2-admin-editor.png"), fullPage: true });
+    });
+
+    await step("admin can create a topic", async () => {
+      await admin.getByRole("button", { name: "New topic" }).first().click();
+      await admin.getByLabel("Title").fill("Second UI topic");
+      await admin.getByRole("button", { name: "Create" }).click();
+      await admin.getByText("Topic created").waitFor();
+      assert.equal(await db.topic.count({ where: { folderId: folder.id } }), 2);
+    });
+
+    await step("Ctrl+K search finds a topic and opens it", async () => {
+      await admin.goto(`${BASE}/`);
+      await admin.waitForLoadState("networkidle");
+      await admin.keyboard.press("Control+k");
+      await admin.getByRole("dialog").waitFor();
+      await admin.getByRole("textbox", { name: "Search" }).fill("autosaved");
+      const result = admin.getByRole("listbox", { name: "Search results" }).getByRole("link").first();
+      await result.waitFor();
+      assert.match(await result.innerText(), /UI Closures/);
+      await admin.locator("mark.hl").first().waitFor();
+      await result.click();
+      await admin.waitForURL(new RegExp(`/folders/${folder.id}\\?topic=${topic.id}`));
+      await admin.getByRole("textbox", { name: "Topic notes" }).waitFor();
+    });
+
+    // ── Reader ───────────────────────────────────────────────────────────
+    const readerCtx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    const reader = await readerCtx.newPage();
+    watch(reader);
+
+    await step("reader sees read-only content with no admin controls", async () => {
+      await login(reader, READER.email, READER.password);
+      await reader.goto(`${BASE}/folders/${folder.id}`);
+      await reader.getByRole("button", { name: /^UI Closures/ }).click();
+      await reader.locator(".note-content").getByText("Autosaved sentence from the browser.").waitFor();
+      assert.equal(await reader.getByRole("toolbar", { name: "Formatting" }).count(), 0);
+      assert.equal(await reader.getByRole("button", { name: "New topic" }).count(), 0);
+      assert.equal(await reader.getByRole("button", { name: "Drag to reorder" }).count(), 0);
+      assert.equal(await reader.getByRole("button", { name: "New folder" }).count(), 0);
+      assert.equal(await reader.getByRole("button", { name: /Actions for/ }).count(), 0);
+      assert.equal(await reader.locator('[contenteditable="true"]').count(), 0);
+      await reader.getByRole("button", { name: "Copy code" }).waitFor();
+      await reader.screenshot({ path: path.join(SHOTS, "3-reader-view.png"), fullPage: true });
+    });
+
+    await step("dark theme toggles", async () => {
+      await reader.getByRole("button", { name: "Change theme" }).click();
+      await reader.getByRole("menuitem", { name: "Dark" }).click();
+      assert.match((await reader.locator("html").getAttribute("class")) ?? "", /dark/);
+      await reader.screenshot({ path: path.join(SHOTS, "4-reader-dark.png") });
+    });
+
+    // ── Mobile ───────────────────────────────────────────────────────────
+    await step("mobile layout: drawer navigation and accordion", async () => {
+      const mobileCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      const m = await mobileCtx.newPage();
+      watch(m);
+      await login(m, READER.email, READER.password);
+      assert.equal(await m.getByRole("tree", { name: "Folders" }).isVisible(), false);
+      await m.getByRole("button", { name: "Open navigation" }).tap();
+      const drawer = m.getByRole("dialog");
+      await drawer.getByRole("link", { name: "UI Test Folder" }).tap();
+      await m.waitForURL(new RegExp(`/folders/${folder.id}`));
+      await m.getByRole("button", { name: /^UI Closures/ }).tap();
+      await m.locator(".note-content pre").waitFor();
+      const overflow = await m.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+      assert.equal(overflow, false, "page scrolls horizontally on mobile");
+      await m.screenshot({ path: path.join(SHOTS, "5-mobile.png"), fullPage: true });
+      await mobileCtx.close();
+    });
+
+    await step("sidebar drag: quick drags do nothing, press-and-hold moves, Undo restores", async () => {
+      const source = await db.folder.create({ data: { name: "UI Drag Source", position: 9998 } });
+      try {
+        await admin.goto(`${BASE}/`);
+        await admin.waitForLoadState("networkidle");
+        const tree = admin.getByRole("tree", { name: "Folders" });
+        const src = (await tree.getByRole("link", { name: "UI Drag Source" }).boundingBox())!;
+        const dst = (await tree.getByRole("link", { name: "UI Test Folder" }).boundingBox())!;
+        const drag = async (holdMs: number) => {
+          await admin.mouse.move(src.x + 20, src.y + src.height / 2);
+          await admin.mouse.down();
+          await admin.waitForTimeout(holdMs);
+          await admin.mouse.move(dst.x + 20, dst.y + dst.height / 2, { steps: 12 });
+          await admin.waitForTimeout(150);
+          await admin.mouse.up();
+        };
+        // 1) Quick sweep: must NOT move anything.
+        await drag(0);
+        await admin.waitForTimeout(800);
+        assert.equal((await db.folder.findUniqueOrThrow({ where: { id: source.id } })).parentId, null, "quick drag moved a folder");
+        // 2) Press-and-hold drag onto the middle of the target: moves inside.
+        await admin.goto(`${BASE}/`);
+        await admin.waitForLoadState("networkidle");
+        await drag(450);
+        await admin.getByText(/Moved “UI Drag Source” into “UI Test Folder”/).waitFor();
+        assert.equal((await db.folder.findUniqueOrThrow({ where: { id: source.id } })).parentId, folder.id);
+        // 3) Undo puts it back at the top level.
+        await admin.getByRole("button", { name: "Undo" }).click();
+        await admin.getByText("Move undone").waitFor();
+        assert.equal((await db.folder.findUniqueOrThrow({ where: { id: source.id } })).parentId, null);
+      } finally {
+        await db.folder.deleteMany({ where: { id: source.id } });
+      }
+    });
+
+    await step("no client-side errors were logged", async () => {
+      assert.deepEqual(errors, []);
+    });
+  } finally {
+    await browser.close();
+    // Safety net: never cascade-delete folders the test did not create.
+    const rescued = await db.folder.updateMany({ where: { parentId: folder.id }, data: { parentId: null } });
+    if (rescued.count) console.warn(`⚠ moved ${rescued.count} pre-existing folder(s) out of the test folder before cleanup`);
+    await db.folder.deleteMany({ where: { id: folder.id } });
+    await db.user.deleteMany({ where: { email: READER.email } });
+    await db.$disconnect();
+  }
+
+  console.log(results.join("\n"));
+  console.log(`\n${results.length - failed}/${results.length} UI checks passed · screenshots: ${SHOTS}`);
+  if (failed) process.exitCode = 1;
+}
+
+main();
